@@ -1,255 +1,325 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 
-const STORAGE_KEY = 'tc002_connection_config'
+const STORAGE_KEYS = {
+  SETTINGS: 'ulanzi_device_settings',
+  TEXT_ITEMS: 'ulanzi_text_items',
+  DRAW_ITEMS: 'ulanzi_draw_items',
+  SNAPSHOTS: 'ulanzi_snapshots'
+}
+
+function loadFromStorage(key, defaultValue) {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : defaultValue
+  } catch (e) {
+    console.error(`Failed to load ${key} from localStorage:`, e)
+    return defaultValue
+  }
+}
+
+function saveToStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch (e) {
+    console.error(`Failed to save ${key} to localStorage:`, e)
+  }
+}
+
+// 格式化 JSON，将基本类型的短数组（如 rect、dp、dl 等）折叠为单行
+export function stringifyCompact(obj, indent = 2) {
+  const jsonStr = JSON.stringify(obj, null, indent)
+  if (!jsonStr) return ''
+
+  // 匹配多行展开的纯基础类型数组并折叠为单行: [ 0,\n 0,\n 52,\n 16\n ] -> [0, 0, 52, 16]
+  return jsonStr.replace(/\[\s*([^{}[\]]+?)\s*\]/g, (match, content) => {
+    // 过滤换行并将多个连续空格收敛为单空格
+    const compact = content
+      .split('\n')
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .join(' ')
+    return `[${compact}]`
+  })
+}
 
 export const useDeviceStore = defineStore('device', () => {
-  // 从 localStorage 读取历史配置
-  const savedConfig = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')
+  const savedSettings = loadFromStorage(STORAGE_KEYS.SETTINGS, {})
 
-  // 通信通道模式: 'http' | 'mqtt'
-  const transportMode = ref(savedConfig.transportMode || 'http')
+  const deviceIp = ref(savedSettings.deviceIp ?? '192.168.1.100')
+  const appName = ref(savedSettings.appName ?? 'debugApp')
+  const transportMode = ref(savedSettings.transportMode ?? 'http')
+  const brightness = ref(savedSettings.brightness ?? 60)
 
-  // HTTP 配置
-  const deviceIp = ref(savedConfig.deviceIp || '')
-  const appName = ref(savedConfig.appName || 'debugApp')
-  const brightness = ref(savedConfig.brightness !== undefined ? savedConfig.brightness : 50)
-
-  // MQTT 配置
-  const mqttWsUrl = ref(savedConfig.mqttWsUrl || 'ws://192.168.1.100:8083/mqtt')
-  const mqttTopic = ref(savedConfig.mqttTopic || 'ulanzi_xxxx/custom/debugApp')
+  const mqttWsUrl = ref(savedSettings.mqttWsUrl ?? 'ws://192.168.1.10:8083/mqtt')
+  const mqttUsername = ref(savedSettings.mqttUsername ?? '')
+  const mqttPassword = ref(savedSettings.mqttPassword ?? '')
+  const mqttTopic = ref(savedSettings.mqttTopic ?? 'ulanzi_xxxx/custom/debugApp')
   const mqttStatus = ref('disconnected')
 
-  // 监听并自动持久化连接配置
-  watch(
-    [transportMode, deviceIp, appName, brightness, mqttWsUrl, mqttTopic],
-    () => {
-      const configToSave = {
-        transportMode: transportMode.value,
-        deviceIp: deviceIp.value,
-        appName: appName.value,
-        brightness: brightness.value,
-        mqttWsUrl: mqttWsUrl.value,
-        mqttTopic: mqttTopic.value
-      }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(configToSave))
-    },
-    { deep: true }
-  )
-
-  // 高亮聚焦项与取点目标
-  const hoveredItem = ref(null)
   const pickTarget = ref(null)
+  const hoveredItem = ref(null)
+  const editingDbIndex = ref(null)
+  const dbBrushColor = ref('#FF0055')
 
-  // 核心 Payload 状态
-  const textItems = ref([
+  const defaultTextItems = [
     {
       id: 1,
       visible: true,
-      content: '12:45',
+      content: 'HELLO',
       fontHeight: 10,
-      x: 2,
-      y: 1,
-      color: '#00F2FF',
-      align: 'left',
-      valign: 'top',
-      rect: [0, 0, 52, 16],
-      charSpacing: 1
-    },
-    {
-      id: 2,
-      visible: true,
-      content: 'CPU',
-      fontHeight: 5,
-      x: 34,
-      y: 2,
-      color: '#FFAA00',
-      align: 'left',
-      valign: 'top',
-      rect: [0, 0, 52, 16],
-      charSpacing: 1
-    }
-  ])
-
-  const drawItems = ref([
-    { id: 1, visible: true, type: 'dl', params: [31, 2, 31, 13, '#222226'] },
-    { id: 2, visible: true, type: 'df', params: [0, 15, 52, 1, '#111116'] },
-    { id: 3, visible: true, type: 'df', params: [0, 15, 38, 1, '#00FF66'] }
-  ])
-
-  // 草稿快照
-  const snapshots = ref(JSON.parse(localStorage.getItem('tc002_snapshots') || '[]'))
-
-  const payloadObject = computed(() => {
-    const payload = {}
-
-    const activeTexts = textItems.value.filter(t => t.visible)
-    if (activeTexts.length > 0) {
-      payload.text = activeTexts.map(item => {
-        const obj = {
-          content: item.content,
-          fontHeight: item.fontHeight,
-          color: item.color,
-          rect: item.rect,
-          charSpacing: item.charSpacing
-        }
-        if (item.x !== undefined && item.x !== null) obj.x = item.x
-        if (item.y !== undefined && item.y !== null) obj.y = item.y
-        if (item.align) obj.align = item.align
-        if (item.valign) obj.valign = item.valign
-        return obj
-      })
-    }
-
-    const activeDraws = drawItems.value.filter(d => d.visible)
-    if (activeDraws.length > 0) {
-      payload.draw = activeDraws.map(item => ({
-        [item.type]: [...item.params]
-      }))
-    }
-
-    return payload
-  })
-
-  const jsonString = computed(() => {
-    return JSON.stringify(payloadObject.value, null, 2)
-  })
-
-  function addTextItem() {
-    textItems.value.push({
-      id: Date.now() + Math.random(),
-      visible: true,
-      content: 'TEXT',
-      fontHeight: 5,
+      charSpacing: 1,
       x: 0,
       y: 0,
       color: '#FFFFFF',
       align: 'left',
       valign: 'top',
       rect: [0, 0, 52, 16],
-      charSpacing: 1
-    })
-  }
-
-  function removeTextItem(index) {
-    textItems.value.splice(index, 1)
-  }
-
-  function moveTextItem(index, direction) {
-    const targetIdx = index + direction
-    if (targetIdx < 0 || targetIdx >= textItems.value.length) return
-    const temp = textItems.value[index]
-    textItems.value[index] = textItems.value[targetIdx]
-    textItems.value[targetIdx] = temp
-  }
-
-  function addDrawItem(type = 'dp') {
-    let defaultParams = []
-    switch (type) {
-      case 'dp': defaultParams = [0, 0, '#FFFFFF']; break
-      case 'dl': defaultParams = [0, 0, 10, 10, '#FFFFFF']; break
-      case 'dr':
-      case 'df': defaultParams = [0, 0, 8, 8, '#FFFFFF']; break
-      case 'dc':
-      case 'dfc': defaultParams = [5, 5, 4, '#FFFFFF']; break
+      positionMode: 'coord'
     }
-    drawItems.value.push({
-      id: Date.now() + Math.random(),
+  ]
+  const textItems = ref(loadFromStorage(STORAGE_KEYS.TEXT_ITEMS, defaultTextItems))
+
+  const defaultDrawItems = [
+    {
+      id: 101,
       visible: true,
-      type,
-      params: defaultParams
-    })
-  }
+      type: 'dr',
+      params: [0, 0, 52, 16, '#333333']
+    }
+  ]
+  const drawItems = ref(loadFromStorage(STORAGE_KEYS.DRAW_ITEMS, defaultDrawItems))
+  const snapshots = ref(loadFromStorage(STORAGE_KEYS.SNAPSHOTS, []))
 
-  function removeDrawItem(index) {
-    drawItems.value.splice(index, 1)
-  }
+  watch(
+    [deviceIp, appName, transportMode, brightness, mqttWsUrl, mqttUsername, mqttPassword, mqttTopic],
+    () => {
+      saveToStorage(STORAGE_KEYS.SETTINGS, {
+        deviceIp: deviceIp.value,
+        appName: appName.value,
+        transportMode: transportMode.value,
+        brightness: brightness.value,
+        mqttWsUrl: mqttWsUrl.value,
+        mqttUsername: mqttUsername.value,
+        mqttPassword: mqttPassword.value,
+        mqttTopic: mqttTopic.value
+      })
+    },
+    { deep: true }
+  )
 
-  function moveDrawItem(index, direction) {
-    const targetIdx = index + direction
-    if (targetIdx < 0 || targetIdx >= drawItems.value.length) return
-    const temp = drawItems.value[index]
-    drawItems.value[index] = drawItems.value[targetIdx]
-    drawItems.value[targetIdx] = temp
-  }
+  watch(textItems, (val) => saveToStorage(STORAGE_KEYS.TEXT_ITEMS, val), { deep: true })
+  watch(drawItems, (val) => saveToStorage(STORAGE_KEYS.DRAW_ITEMS, val), { deep: true })
+  watch(snapshots, (val) => saveToStorage(STORAGE_KEYS.SNAPSHOTS, val), { deep: true })
 
-  function saveSnapshot(name = '草稿') {
-    snapshots.value.unshift({
-      id: Date.now(),
-      name: `${name} (${new Date().toLocaleTimeString()})`,
-      payload: JSON.parse(JSON.stringify(payloadObject.value))
-    })
-    if (snapshots.value.length > 10) snapshots.value.pop()
-    localStorage.setItem('tc002_snapshots', JSON.stringify(snapshots.value))
-  }
+  const payloadObject = computed(() => {
+    const payload = {}
 
-  function loadSnapshot(snapshot) {
-    updateFromJson(JSON.stringify(snapshot.payload))
-  }
+    const activeTexts = textItems.value
+      .filter((item) => item.visible)
+      .map((item) => {
+        const textObj = {
+          content: item.content,
+          fontHeight: item.fontHeight,
+          color: item.color,
+          rect: item.rect || [0, 0, 52, 16],
+          charSpacing: item.charSpacing !== undefined ? item.charSpacing : 1
+        }
 
-  function deleteSnapshot(index) {
-    snapshots.value.splice(index, 1)
-    localStorage.setItem('tc002_snapshots', JSON.stringify(snapshots.value))
-  }
+        if (item.positionMode === 'coord') {
+          textObj.x = item.x
+          textObj.y = item.y
+        } else {
+          textObj.x = -1000
+          textObj.y = -1000
+          textObj.align = item.align
+          textObj.valign = item.valign
+        }
+        return textObj
+      })
 
-  function updateFromJson(jsonStr) {
+    if (activeTexts.length > 0) payload.text = activeTexts
+
+    const activeDraws = drawItems.value
+      .filter((item) => item.visible)
+      .map((item) => ({ [item.type]: item.params }))
+
+    if (activeDraws.length > 0) payload.draw = activeDraws
+
+    return payload
+  })
+
+  // 使用紧凑模式生成单行数组的 JSON 文本
+  const jsonString = computed(() => {
+    return stringifyCompact(payloadObject.value, 2)
+  })
+
+  const updateFromJson = (newJsonStr) => {
     try {
-      const parsed = JSON.parse(jsonStr)
-      if (typeof parsed !== 'object' || parsed === null) return false
-
-      if (Array.isArray(parsed.text)) {
-        textItems.value = parsed.text.map((t, idx) => ({
-          id: Date.now() + idx,
-          visible: true,
-          content: t.content || '',
-          fontHeight: t.fontHeight === 5 ? 5 : 10,
-          x: t.x ?? -1000,
-          y: t.y ?? -1000,
-          color: t.color || '#FFFFFF',
-          align: t.align || 'left',
-          valign: t.valign || 'top',
-          rect: t.rect || [0, 0, 52, 16],
-          charSpacing: t.charSpacing ?? 1
-        }))
-      } else {
-        textItems.value = []
-      }
-
-      if (Array.isArray(parsed.draw)) {
-        drawItems.value = parsed.draw.map((d, idx) => {
-          const type = Object.keys(d)[0]
+      const obj = JSON.parse(newJsonStr)
+      if (Array.isArray(obj.text)) {
+        textItems.value = obj.text.map((t, idx) => {
+          const isAlign = (t.x !== undefined && t.x <= -999) || (t.y !== undefined && t.y <= -999)
           return {
             id: Date.now() + idx,
             visible: true,
-            type,
-            params: [...d[type]]
+            content: t.content || '',
+            fontHeight: t.fontHeight || 10,
+            charSpacing: t.charSpacing !== undefined ? t.charSpacing : 1,
+            x: isAlign ? 0 : (t.x || 0),
+            y: isAlign ? 0 : (t.y || 0),
+            color: t.color || '#FFFFFF',
+            align: t.align || 'left',
+            valign: t.valign || 'top',
+            rect: t.rect || [0, 0, 52, 16],
+            positionMode: isAlign ? 'align' : 'coord'
           }
         })
-      } else {
-        drawItems.value = []
       }
 
-      return true
-    } catch {
-      return false
+      if (Array.isArray(obj.draw)) {
+        drawItems.value = obj.draw.map((d, idx) => {
+          const type = Object.keys(d)[0]
+          return {
+            id: Date.now() + 1000 + idx,
+            visible: true,
+            type,
+            params: d[type]
+          }
+        })
+      }
+    } catch {}
+  }
+
+  const addTextItem = () => {
+    textItems.value.push({
+      id: Date.now(),
+      visible: true,
+      content: 'NEW',
+      fontHeight: 10,
+      charSpacing: 1,
+      x: 0,
+      y: 0,
+      color: '#FFFFFF',
+      align: 'left',
+      valign: 'top',
+      rect: [0, 0, 52, 16],
+      positionMode: 'coord'
+    })
+  }
+
+  const removeTextItem = (idx) => {
+    textItems.value.splice(idx, 1)
+  }
+
+  const moveTextItem = (idx, direction) => {
+    const targetIdx = idx + direction
+    if (targetIdx < 0 || targetIdx >= textItems.value.length) return
+    const temp = textItems.value[idx]
+    textItems.value[idx] = textItems.value[targetIdx]
+    textItems.value[targetIdx] = temp
+  }
+
+  const addDrawItem = (type) => {
+    if (drawItems.value.length >= 32) return
+    let params = []
+
+    switch (type) {
+      case 'dp':
+        params = [0, 0, '#FFFFFF']
+        break
+      case 'dl':
+        params = [0, 0, 10, 10, '#FFFFFF']
+        break
+      case 'dr':
+      case 'df':
+        params = [0, 0, 8, 8, '#FFFFFF']
+        break
+      case 'dc':
+      case 'dfc':
+        params = [5, 5, 4, '#FFFFFF']
+        break
+      case 'dt':
+        params = [0, 0, 'TXT', '#FFFFFF']
+        break
+      case 'db':
+        params = [
+          0,
+          0,
+          8,
+          8,
+          new Array(64).fill(0x000000)
+        ]
+        break
+      default:
+        params = [0, 0, '#FFFFFF']
+    }
+
+    drawItems.value.push({
+      id: Date.now(),
+      visible: true,
+      type,
+      params
+    })
+  }
+
+  const removeDrawItem = (idx) => {
+    if (editingDbIndex.value === idx) {
+      editingDbIndex.value = null
+    }
+    drawItems.value.splice(idx, 1)
+  }
+
+  const moveDrawItem = (idx, direction) => {
+    const targetIdx = idx + direction
+    if (targetIdx < 0 || targetIdx >= drawItems.value.length) return
+    const temp = drawItems.value[idx]
+    drawItems.value[idx] = drawItems.value[targetIdx]
+    drawItems.value[targetIdx] = temp
+
+    if (editingDbIndex.value === idx) {
+      editingDbIndex.value = targetIdx
+    } else if (editingDbIndex.value === targetIdx) {
+      editingDbIndex.value = idx
     }
   }
 
+  const saveSnapshot = (name) => {
+    snapshots.value.push({
+      id: Date.now(),
+      name: name || `方案 ${snapshots.value.length + 1}`,
+      data: JSON.parse(JSON.stringify(payloadObject.value))
+    })
+  }
+
+  const loadSnapshot = (snapshot) => {
+    updateFromJson(JSON.stringify(snapshot.data))
+  }
+
+  const deleteSnapshot = (idx) => {
+    snapshots.value.splice(idx, 1)
+  }
+
   return {
-    transportMode,
     deviceIp,
     appName,
+    transportMode,
     brightness,
     mqttWsUrl,
+    mqttUsername,
+    mqttPassword,
     mqttTopic,
     mqttStatus,
-    hoveredItem,
     pickTarget,
+    hoveredItem,
+    editingDbIndex,
+    dbBrushColor,
     textItems,
     drawItems,
     snapshots,
     payloadObject,
     jsonString,
+    updateFromJson,
     addTextItem,
     removeTextItem,
     moveTextItem,
@@ -258,7 +328,6 @@ export const useDeviceStore = defineStore('device', () => {
     moveDrawItem,
     saveSnapshot,
     loadSnapshot,
-    deleteSnapshot,
-    updateFromJson
+    deleteSnapshot
   }
 })

@@ -13,6 +13,16 @@ export function setPixel(buffer, x, y, color) {
   }
 }
 
+// 快速绘制水平扫描线（填充矩形与实心圆基础）
+function drawFastHLine(buffer, x, y, w, color) {
+  if (y < 0 || y >= SCREEN_ROWS) return
+  const startX = Math.max(0, x)
+  const endX = Math.min(SCREEN_COLS, x + w)
+  for (let curX = startX; curX < endX; curX++) {
+    buffer[y][curX] = color
+  }
+}
+
 export function drawLine(buffer, x0, y0, x1, y1, color) {
   const dx = Math.abs(x1 - x0)
   const dy = Math.abs(y1 - y0)
@@ -50,43 +60,76 @@ export function drawRect(buffer, x, y, w, h, color, filled = false) {
   }
 }
 
+// 基于 Adafruit_GFX 标准算法的空心圆与实心圆
 export function drawCircle(buffer, xc, yc, r, color, filled = false) {
-  let x = 0
-  let y = r
-  let d = 3 - 2 * r
+  r = Math.round(r)
+  xc = Math.round(xc)
+  yc = Math.round(yc)
 
-  const drawSymmetric = (cx, cy, px, py) => {
-    if (filled) {
-      for (let curX = cx - px; curX <= cx + px; curX++) {
-        setPixel(buffer, curX, cy + py, color)
-        setPixel(buffer, curX, cy - py, color)
-      }
-      for (let curX = cx - py; curX <= cx + py; curX++) {
-        setPixel(buffer, curX, cy + px, color)
-        setPixel(buffer, curX, cy - py, color)
-      }
-    } else {
-      setPixel(buffer, cx + px, cy + py, color)
-      setPixel(buffer, cx - px, cy + py, color)
-      setPixel(buffer, cx + px, cy - py, color)
-      setPixel(buffer, cx - px, cy - py, color)
-      setPixel(buffer, cx + py, cy + px, color)
-      setPixel(buffer, cx - py, cy + px, color)
-      setPixel(buffer, cx + py, cy - px, color)
-      setPixel(buffer, cx - py, cy - px, color)
-    }
+  if (r < 0) return
+  if (r === 0) {
+    setPixel(buffer, xc, yc, color)
+    return
   }
 
-  drawSymmetric(xc, yc, x, y)
-  while (y >= x) {
-    x++
-    if (d > 0) {
-      y--
-      d = d + 4 * (x - y) + 10
-    } else {
-      d = d + 4 * x + 6
+  if (filled) {
+    // 1. 实心圆：中心线
+    drawFastHLine(buffer, xc - r, yc, 2 * r + 1, color)
+
+    // 2. 逐行扫描辅助计算
+    let f = 1 - r
+    let ddF_x = 1
+    let ddF_y = -2 * r
+    let x = 0
+    let y = r
+
+    while (x < y) {
+      if (f >= 0) {
+        y--
+        ddF_y += 2
+        f += ddF_y
+      }
+      x++
+      ddF_x += 2
+      f += ddF_x
+
+      drawFastHLine(buffer, xc - x, yc + y, 2 * x + 1, color)
+      drawFastHLine(buffer, xc - x, yc - y, 2 * x + 1, color)
+      drawFastHLine(buffer, xc - y, yc + x, 2 * y + 1, color)
+      drawFastHLine(buffer, xc - y, yc - x, 2 * y + 1, color)
     }
-    drawSymmetric(xc, yc, x, y)
+  } else {
+    // 空心圆
+    let f = 1 - r
+    let ddF_x = 1
+    let ddF_y = -2 * r
+    let x = 0
+    let y = r
+
+    setPixel(buffer, xc, yc + r, color)
+    setPixel(buffer, xc, yc - r, color)
+    setPixel(buffer, xc + r, yc, color)
+    setPixel(buffer, xc - r, yc, color)
+
+    while (x < y) {
+      if (f >= 0) {
+        y--
+        ddF_y += 2
+        f += ddF_y
+      }
+      x++
+      ddF_x += 2
+      f += ddF_x
+
+      setPixel(buffer, xc + x, yc + y, color)
+      setPixel(buffer, xc - x, yc + y, color)
+      setPixel(buffer, xc + x, yc - y, color)
+      setPixel(buffer, xc - x, yc - y, color)
+      setPixel(buffer, xc + y, yc + x, color)
+      setPixel(buffer, xc - y, yc + x, color)
+      setPixel(buffer, xc + y, yc - x, color)
+      setPixel(buffer, xc - y, yc - x, color)
+    }
   }
 }
 
@@ -161,6 +204,14 @@ export function renderPayloadToBuffer(payload) {
   const buffer = createEmptyBuffer()
   if (!payload) return buffer
 
+  // 1. 优先绘制 text 文本图层（硬件底层渲染）
+  if (Array.isArray(payload.text)) {
+    for (const textItem of payload.text) {
+      renderTextItem(buffer, textItem)
+    }
+  }
+
+  // 2. 后绘制 draw 几何绘图指令（覆盖在文字上方）
   if (Array.isArray(payload.draw)) {
     for (const cmd of payload.draw) {
       if (cmd.dp) {
@@ -205,12 +256,6 @@ export function renderPayloadToBuffer(payload) {
           }
         }
       }
-    }
-  }
-
-  if (Array.isArray(payload.text)) {
-    for (const textItem of payload.text) {
-      renderTextItem(buffer, textItem)
     }
   }
 

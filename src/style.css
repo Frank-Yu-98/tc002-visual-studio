@@ -6,7 +6,6 @@
   box-sizing: border-box !important;
 }
 
-/* 使用最高优先级强制清除 body 上的 8px margin */
 html,
 html.dark,
 body,
@@ -34,13 +33,13 @@ html.dark body {
   overflow: hidden !important;
 }
 
-/* 统一深色滚动条 */
+/* 统一深色极细滚动条 */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #101014;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: #2b2b36;

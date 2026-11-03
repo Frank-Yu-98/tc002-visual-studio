@@ -1,123 +1,134 @@
 import mqtt from 'mqtt'
 
-/**
- * 通用单向 HTTP 指令发送器
- * 采用 mode: 'no-cors' 与 text/plain，彻底规避浏览器 OPTIONS 预检并免除 CORS 跨域拦截
- */
-async function sendDeviceCommand(url, bodyData = null) {
-  const fetchOptions = {
-    method: 'POST',
-    mode: 'no-cors',
-    headers: {
-      'Content-Type': 'text/plain'
-    }
-  }
+let mqttClient = null
 
-  if (bodyData !== null) {
-    fetchOptions.body = typeof bodyData === 'string' ? bodyData : JSON.stringify(bodyData)
-  }
+// 统一封装免预检、抗跨域拦截的嵌入式 HTTP 请求
+async function sendDeviceRequest(url, options = {}, timeoutMs = 5000) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
-    await fetch(url, fetchOptions)
-    return { code: 200, message: 'ok' }
+    const res = await fetch(url, {
+      ...options,
+      mode: 'no-cors', // 避免由于设备未返回 CORS 头导致前端拦截
+      signal: controller.signal
+    })
+    clearTimeout(timer)
+
+    return { success: true, code: 200, opaque: true }
   } catch (err) {
-    throw new Error(err.message || '网络连接失败或设备离线')
+    clearTimeout(timer)
+    if (err.name === 'AbortError') {
+      throw new Error(`连接超时: 设备未响应 (${timeoutMs / 1000}s)`)
+    }
+    throw new Error(`网络请求异常: ${err.message}`)
   }
 }
 
-// ==================== HTTP API ====================
-
-/**
- * 推送 Custom App Payload
- */
+// 1. 推送自定义 App 画面 (POST /api/custom?name=xxx)
 export async function pushCustomApp(ip, appName, payload) {
-  if (!ip) throw new Error('设备 IP 不能为空')
-  const url = `http://${ip}/api/custom?name=${encodeURIComponent(appName || 'debugApp')}`
-  return await sendDeviceCommand(url, payload)
-}
-
-/**
- * 远程切换 Custom App
- */
-export async function switchCustomApp(ip, appName) {
-  if (!ip) throw new Error('设备 IP 不能为空')
-  const url = `http://${ip}/api/switchDiyApp?name=${encodeURIComponent(appName || 'debugApp')}`
-  return await sendDeviceCommand(url)
-}
-
-/**
- * 模拟按键与旋钮事件
- */
-export async function sendKeyEvent(ip, key, event = 'shortPress') {
-  if (!ip) throw new Error('设备 IP 不能为空')
-  const url = `http://${ip}/keyEvent`
-  return await sendDeviceCommand(url, { event, key, source: 'web' })
-}
-
-/**
- * 调整屏幕亮度
- */
-export async function setBrightness(ip, brightnessPercent) {
-  if (!ip) throw new Error('设备 IP 不能为空')
-  const url = `http://${ip}/setConfig`
-  return await sendDeviceCommand(url, {
-    brightness: {
-      level: 'mid',
-      low: 20,
-      mid: Number(brightnessPercent),
-      high: 100
-    }
+  const url = `http://${ip}/api/custom?name=${encodeURIComponent(appName)}`
+  return await sendDeviceRequest(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain'
+    },
+    body: JSON.stringify(payload)
   })
 }
 
-// ==================== MQTT (WebSocket) Client ====================
+// 2. 切换到指定的自定义 App (POST /api/switchDiyApp?name=xxx)
+export async function switchCustomApp(ip, appName) {
+  const url = `http://${ip}/api/switchDiyApp?name=${encodeURIComponent(appName)}`
+  return await sendDeviceRequest(url, {
+    method: 'POST'
+  })
+}
 
-let mqttClient = null
+// 3. 调节屏幕亮度 (POST /setConfig)
+export async function setBrightness(ip, value) {
+  const url = `http://${ip}/setConfig`
+  const val = Math.max(5, Math.min(100, Math.round(value)))
 
+  // 构造满足 low <= mid <= high 且 5-100 递增规则的 brightness 结构
+  const lowVal = Math.max(5, Math.min(val - 1, 20))
+  const highVal = Math.min(100, Math.max(val + 1, 100))
+
+  const payload = {
+    brightness: {
+      level: 'mid',
+      low: Math.min(lowVal, val),
+      mid: val,
+      high: Math.max(highVal, val)
+    }
+  }
+
+  return await sendDeviceRequest(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain'
+    },
+    body: JSON.stringify(payload)
+  })
+}
+
+// 4. 模拟按键与旋钮事件 (POST /keyEvent)
+export async function sendKeyEvent(ip, key, event) {
+  const url = `http://${ip}/keyEvent`
+  const payload = {
+    event,           // 'shortPress' | 'longPress' | 'cw' | 'ccw'
+    key,             // 'left' | 'middle' | 'right' | 'knob'
+    source: 'web'
+  }
+
+  return await sendDeviceRequest(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain'
+    },
+    body: JSON.stringify(payload)
+  })
+}
+
+// 5. MQTT 基础连接与发布
 export function connectMqtt(wsUrl, options = {}, onStatusChange) {
   if (mqttClient) {
-    mqttClient.end()
-    mqttClient = null
+    mqttClient.end(true)
   }
 
-  try {
-    mqttClient = mqtt.connect(wsUrl, {
-      clean: true,
-      connectTimeout: 4000,
-      reconnectPeriod: 5000,
-      ...options
-    })
+  const client = mqtt.connect(wsUrl, {
+    ...options,
+    connectTimeout: 5000,
+    reconnectPeriod: 3000
+  })
 
-    mqttClient.on('connect', () => {
-      if (onStatusChange) onStatusChange('connected')
-    })
+  client.on('connect', () => {
+    if (onStatusChange) onStatusChange('connected')
+  })
 
-    mqttClient.on('error', (err) => {
-      if (onStatusChange) onStatusChange('error', err.message)
-    })
-
-    mqttClient.on('close', () => {
-      if (onStatusChange) onStatusChange('disconnected')
-    })
-
-    return mqttClient
-  } catch (err) {
+  client.on('error', (err) => {
     if (onStatusChange) onStatusChange('error', err.message)
-    return null
-  }
+  })
+
+  client.on('close', () => {
+    if (onStatusChange) onStatusChange('disconnected')
+  })
+
+  mqttClient = client
+  return client
 }
 
 export function publishMqttPayload(topic, payload) {
   if (!mqttClient || !mqttClient.connected) {
-    throw new Error('MQTT 未连接，无法发布')
+    throw new Error('MQTT 未连接，无法下发')
   }
-  const payloadStr = typeof payload === 'string' ? payload : JSON.stringify(payload)
-  mqttClient.publish(topic, payloadStr, { qos: 0, retain: false })
+  const payloadStr = JSON.stringify(payload)
+  mqttClient.publish(topic, payloadStr, { qos: 0 })
 }
 
 export function disconnectMqtt() {
   if (mqttClient) {
-    mqttClient.end()
+    mqttClient.end(true)
     mqttClient = null
   }
 }
