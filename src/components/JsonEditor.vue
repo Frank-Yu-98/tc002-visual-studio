@@ -13,7 +13,7 @@
     <div class="editor-body">
       <codemirror
         v-model="editorCode"
-        :style="{ height: '100%', fontSize: '12px' }"
+        :style="{ height: '100%', width: '100%', fontSize: '13px' }"
         :extensions="extensions"
         @change="handleEditorChange"
       />
@@ -73,27 +73,42 @@
           </el-button>
         </div>
 
-        <!-- 设备辅助快捷控制 -->
-        <div class="device-shortcuts">
-          <div class="shortcut-row">
-            <span class="sub-label">屏幕亮度</span>
-            <el-slider
-              v-model="store.brightness"
-              :min="5"
-              :max="100"
-              size="small"
-              style="flex: 1; margin: 0 10px;"
-              @change="onBrightnessChange"
-            />
-            <span class="val-text">{{ store.brightness }}%</span>
+        <!-- 亮度调节 -->
+        <div class="shortcut-row">
+          <span class="sub-label">屏幕亮度</span>
+          <el-slider
+            v-model="store.brightness"
+            :min="5"
+            :max="100"
+            size="small"
+            style="flex: 1; margin: 0 10px;"
+            @change="onBrightnessChange"
+          />
+          <span class="val-text">{{ store.brightness }}%</span>
+        </div>
+
+        <!-- 完整按键与旋钮模拟 -->
+        <div class="key-simulation-group">
+          <!-- 顶部旋钮区 -->
+          <div class="key-row">
+            <span class="key-group-label">旋钮操作:</span>
+            <div class="btn-grid-4">
+              <el-button size="small" @click="onSimKeyEvent('knob', 'shortPress')">旋钮短按</el-button>
+              <el-button size="small" @click="onSimKeyEvent('knob', 'longPress')">旋钮长按</el-button>
+              <el-button size="small" @click="onSimKeyEvent('knob', 'cw')">顺时针 ↻</el-button>
+              <el-button size="small" @click="onSimKeyEvent('knob', 'ccw')">逆时针 ↺</el-button>
+            </div>
           </div>
 
-          <div class="shortcut-row">
-            <span class="sub-label">模拟按键</span>
-            <div class="key-btns">
-              <el-button size="small" @click="onSimKey('left')">左短按</el-button>
-              <el-button size="small" @click="onSimKey('middle')">中键</el-button>
-              <el-button size="small" @click="onSimKey('right')">右短按</el-button>
+          <!-- 实体按键区 -->
+          <div class="key-row">
+            <span class="key-group-label">按键操作:</span>
+            <div class="btn-grid-3">
+              <el-button size="small" @click="onSimKeyEvent('left', 'shortPress')">左短按(声音↓)</el-button>
+              <el-button size="small" @click="onSimKeyEvent('left', 'longPress')">左长按(亮度↓)</el-button>
+              <el-button size="small" @click="onSimKeyEvent('middle', 'shortPress')">中短按</el-button>
+              <el-button size="small" @click="onSimKeyEvent('right', 'shortPress')">右短按(声音↑)</el-button>
+              <el-button size="small" @click="onSimKeyEvent('right', 'longPress')">右长按(亮度↑)</el-button>
             </div>
           </div>
         </div>
@@ -192,7 +207,7 @@ const handleFormat = () => {
   }
 }
 
-// HTTP 操作
+// HTTP 下发与切换
 const onPushHttp = async () => {
   if (!store.deviceIp) {
     ElMessage.warning('请先填写设备局域网 IP')
@@ -201,7 +216,7 @@ const onPushHttp = async () => {
   isPushing.value = true
   try {
     const res = await pushCustomApp(store.deviceIp, store.appName, store.payloadObject)
-    if (res.code === 200) {
+    if (res.code === 200 || res.code === undefined) {
       ElMessage.success('成功推送至 Ulanzi 设备！')
     } else {
       ElMessage.warning(res.message || '推送失败')
@@ -220,7 +235,7 @@ const onSwitchApp = async () => {
   }
   try {
     const res = await switchCustomApp(store.deviceIp, store.appName)
-    if (res.code === 200) {
+    if (res.code === 200 || res.code === undefined) {
       ElMessage.success(`设备已切换到 ${store.appName}`)
     } else {
       ElMessage.warning(res.message || '切换失败')
@@ -239,14 +254,19 @@ const onBrightnessChange = async (val) => {
   }
 }
 
-const onSimKey = async (key) => {
+// 模拟按键事件分发
+const onSimKeyEvent = async (key, event) => {
   if (!store.deviceIp) {
     ElMessage.warning('请先填写设备 IP')
     return
   }
   try {
-    await sendKeyEvent(store.deviceIp, key)
-    ElMessage.success(`按键 [${key}] 已发送`)
+    const res = await sendKeyEvent(store.deviceIp, key, event)
+    if (res.code === 200 || res.code === undefined) {
+      ElMessage.success(`指令已送达: ${key} -> ${event}`)
+    } else {
+      ElMessage.warning(res.message || '指令执行失败')
+    }
   } catch (err) {
     ElMessage.error(`按键下发失败: ${err.message}`)
   }
@@ -280,20 +300,23 @@ const onPushMqtt = () => {
 <style scoped>
 .json-editor-container {
   width: 100%;
-  height: 100%;
+  height: 100vh;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   background: #141418;
   border-left: 1px solid #222228;
+  overflow: hidden;
 }
 
 .editor-header {
-  height: 48px;
+  height: 44px;
   padding: 0 14px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   border-bottom: 1px solid #222228;
+  flex-shrink: 0;
 }
 
 .header-title {
@@ -310,15 +333,25 @@ const onPushMqtt = () => {
 .editor-body {
   flex: 1;
   overflow: hidden;
+  position: relative;
+}
+
+:deep(.cm-editor) {
+  height: 100% !important;
+}
+
+:deep(.cm-scroller) {
+  overflow: auto;
 }
 
 .editor-footer {
-  padding: 12px;
+  padding: 10px 14px;
   border-top: 1px solid #222228;
   background: #101014;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .channel-toggle {
@@ -337,15 +370,6 @@ const onPushMqtt = () => {
   gap: 8px;
 }
 
-.device-shortcuts {
-  margin-top: 4px;
-  padding-top: 8px;
-  border-top: 1px dashed #222228;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .shortcut-row {
   display: flex;
   align-items: center;
@@ -355,6 +379,7 @@ const onPushMqtt = () => {
   font-size: 11px;
   color: #7b8296;
   width: 52px;
+  flex-shrink: 0;
 }
 
 .val-text {
@@ -362,10 +387,48 @@ const onPushMqtt = () => {
   color: #34d399;
   font-family: monospace;
   width: 34px;
+  text-align: right;
+  flex-shrink: 0;
 }
 
-.key-btns {
+.key-simulation-group {
+  padding-top: 6px;
+  border-top: 1px dashed #222228;
   display: flex;
+  flex-direction: column;
   gap: 6px;
+}
+
+.key-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.key-group-label {
+  font-size: 10px;
+  color: #656b7c;
+  font-weight: 600;
+}
+
+.btn-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.btn-grid-5 {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+:deep(.btn-grid-4 .el-button),
+:deep(.btn-grid-5 .el-button) {
+  padding: 5px 2px !important;
+  font-size: 11px !important;
+  margin-left: 0 !important;
+  width: 100%;
+  justify-content: center;
 }
 </style>

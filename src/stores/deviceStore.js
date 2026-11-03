@@ -1,23 +1,47 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+
+const STORAGE_KEY = 'tc002_connection_config'
 
 export const useDeviceStore = defineStore('device', () => {
-  // 通信配置
-  const transportMode = ref('http')
-  const deviceIp = ref('')
-  const appName = ref('debugApp')
-  const brightness = ref(50)
+  // 从 localStorage 读取历史配置
+  const savedConfig = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')
+
+  // 通信通道模式: 'http' | 'mqtt'
+  const transportMode = ref(savedConfig.transportMode || 'http')
+
+  // HTTP 配置
+  const deviceIp = ref(savedConfig.deviceIp || '')
+  const appName = ref(savedConfig.appName || 'debugApp')
+  const brightness = ref(savedConfig.brightness !== undefined ? savedConfig.brightness : 50)
 
   // MQTT 配置
-  const mqttWsUrl = ref('ws://192.168.1.100:8083/mqtt')
-  const mqttTopic = ref('ulanzi_xxxx/custom/debugApp')
+  const mqttWsUrl = ref(savedConfig.mqttWsUrl || 'ws://192.168.1.100:8083/mqtt')
+  const mqttTopic = ref(savedConfig.mqttTopic || 'ulanzi_xxxx/custom/debugApp')
   const mqttStatus = ref('disconnected')
 
+  // 监听并自动持久化连接配置
+  watch(
+    [transportMode, deviceIp, appName, brightness, mqttWsUrl, mqttTopic],
+    () => {
+      const configToSave = {
+        transportMode: transportMode.value,
+        deviceIp: deviceIp.value,
+        appName: appName.value,
+        brightness: brightness.value,
+        mqttWsUrl: mqttWsUrl.value,
+        mqttTopic: mqttTopic.value
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(configToSave))
+    },
+    { deep: true }
+  )
+
   // 高亮聚焦项与取点目标
-  const hoveredItem = ref(null) // { type: 'text' | 'draw', index: number }
+  const hoveredItem = ref(null)
   const pickTarget = ref(null)
 
-  // 核心 Payload 状态（增加 visible 属性辅助调试）
+  // 核心 Payload 状态
   const textItems = ref([
     {
       id: 1,
@@ -53,10 +77,9 @@ export const useDeviceStore = defineStore('device', () => {
     { id: 3, visible: true, type: 'df', params: [0, 15, 38, 1, '#00FF66'] }
   ])
 
-  // 本地草稿快照列表
+  // 草稿快照
   const snapshots = ref(JSON.parse(localStorage.getItem('tc002_snapshots') || '[]'))
 
-  // 纯净导出的 Payload 对象（过滤掉 visible 为 false 的项目）
   const payloadObject = computed(() => {
     const payload = {}
 
@@ -92,7 +115,6 @@ export const useDeviceStore = defineStore('device', () => {
     return JSON.stringify(payloadObject.value, null, 2)
   })
 
-  // 文本项操作
   function addTextItem() {
     textItems.value.push({
       id: Date.now() + Math.random(),
@@ -121,7 +143,6 @@ export const useDeviceStore = defineStore('device', () => {
     textItems.value[targetIdx] = temp
   }
 
-  // 绘图指令操作
   function addDrawItem(type = 'dp') {
     let defaultParams = []
     switch (type) {
@@ -152,7 +173,6 @@ export const useDeviceStore = defineStore('device', () => {
     drawItems.value[targetIdx] = temp
   }
 
-  // 草稿快照保存与载入
   function saveSnapshot(name = '草稿') {
     snapshots.value.unshift({
       id: Date.now(),
@@ -172,7 +192,6 @@ export const useDeviceStore = defineStore('device', () => {
     localStorage.setItem('tc002_snapshots', JSON.stringify(snapshots.value))
   }
 
-  // 从 JSON 字符串同步状态
   function updateFromJson(jsonStr) {
     try {
       const parsed = JSON.parse(jsonStr)

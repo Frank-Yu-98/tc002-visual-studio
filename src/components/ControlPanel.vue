@@ -2,14 +2,14 @@
   <div class="control-panel">
     <el-tabs v-model="activeTab" class="custom-tabs">
       <!-- 1. Text 文本列表 -->
-      <el-tab-pane label="文本 (Text)" name="text">
+      <el-tab-pane label="文本 (Text)" name="text" class="tab-pane-content">
         <div class="tab-actions">
           <el-button size="small" type="primary" @click="store.addTextItem">
             + 添加文本段落
           </el-button>
         </div>
 
-        <el-scrollbar max-height="calc(100vh - 230px)">
+        <div class="scroll-area">
           <div
             v-for="(item, idx) in store.textItems"
             :key="item.id"
@@ -35,7 +35,7 @@
                 <label>文本内容 (ASCII)</label>
                 <el-input size="small" v-model="item.content" placeholder="HELLO" />
               </div>
-              <div class="form-col" style="flex: 1;">
+              <div class="form-col" style="flex: 1.2;">
                 <label>字号规格</label>
                 <el-select size="small" v-model="item.fontHeight">
                   <el-option label="10px 大号" :value="10" />
@@ -91,11 +91,11 @@
               </div>
             </div>
           </div>
-        </el-scrollbar>
+        </div>
       </el-tab-pane>
 
       <!-- 2. Draw 绘制指令 -->
-      <el-tab-pane label="绘制 (Draw)" name="draw">
+      <el-tab-pane label="绘制 (Draw)" name="draw" class="tab-pane-content">
         <div class="tab-actions">
           <el-dropdown @command="store.addDrawItem">
             <el-button size="small" type="primary">
@@ -114,7 +114,7 @@
           </el-dropdown>
         </div>
 
-        <el-scrollbar max-height="calc(100vh - 230px)">
+        <div class="scroll-area">
           <div
             v-for="(item, idx) in store.drawItems"
             :key="item.id"
@@ -135,7 +135,7 @@
               </div>
             </div>
 
-            <!-- 各图形参数与取点保持一致 -->
+            <!-- dp: [x, y, color] -->
             <template v-if="item.type === 'dp'">
               <div class="form-row">
                 <div class="form-col">
@@ -157,6 +157,7 @@
               </div>
             </template>
 
+            <!-- dl: [x0, y0, x1, y1, color] -->
             <template v-else-if="item.type === 'dl'">
               <div class="form-row">
                 <div class="form-col">
@@ -195,6 +196,7 @@
               </div>
             </template>
 
+            <!-- dr / df: [x, y, w, h, color] -->
             <template v-else-if="item.type === 'dr' || item.type === 'df'">
               <div class="form-row">
                 <div class="form-col">
@@ -227,6 +229,7 @@
               </div>
             </template>
 
+            <!-- dc / dfc: [x, y, r, color] -->
             <template v-else-if="item.type === 'dc' || item.type === 'dfc'">
               <div class="form-row">
                 <div class="form-col">
@@ -256,18 +259,18 @@
               </div>
             </template>
           </div>
-        </el-scrollbar>
+        </div>
       </el-tab-pane>
 
       <!-- 3. 草稿快照管理 -->
-      <el-tab-pane label="草稿快照" name="snapshot">
+      <el-tab-pane label="草稿快照" name="snapshot" class="tab-pane-content">
         <div class="tab-actions">
           <el-button size="small" type="primary" @click="handleSaveSnapshot">
             保存当前为快照
           </el-button>
         </div>
 
-        <el-scrollbar max-height="calc(100vh - 230px)">
+        <div class="scroll-area">
           <div
             v-for="(snap, idx) in store.snapshots"
             :key="snap.id"
@@ -284,7 +287,7 @@
           <div v-if="store.snapshots.length === 0" class="empty-tip">
             暂无草稿快照，点击上方按钮可快速留底
           </div>
-        </el-scrollbar>
+        </div>
       </el-tab-pane>
     </el-tabs>
   </div>
@@ -329,10 +332,36 @@ const handleSaveSnapshot = () => {
 <style scoped>
 .control-panel {
   width: 100%;
-  height: 100%;
-  padding: 12px;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: 14px 16px;
   background: #101014;
   border-right: 1px solid #222228;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.custom-tabs {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+:deep(.el-tabs__content) {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+:deep(.el-tabs__header) {
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.tab-pane-content {
+  height: 100%;
   display: flex;
   flex-direction: column;
 }
@@ -341,15 +370,23 @@ const handleSaveSnapshot = () => {
   display: flex;
   justify-content: flex-end;
   margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.scroll-area {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 8px; /* 解决贴边问题，让出滚动条与卡片间隙 */
 }
 
 .item-card {
   background: #16161c;
   border: 1px solid #262630;
   border-radius: 6px;
-  padding: 12px;
+  padding: 12px 14px;
   margin-bottom: 12px;
   transition: opacity 0.2s, border-color 0.2s;
+  box-sizing: border-box;
 }
 
 .item-card:hover {
@@ -387,7 +424,7 @@ const handleSaveSnapshot = () => {
 
 .form-row {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   margin-bottom: 8px;
   align-items: flex-end;
 }
@@ -397,10 +434,21 @@ const handleSaveSnapshot = () => {
   flex-direction: column;
   gap: 4px;
   flex: 1;
+  min-width: 0; /* 允许 flex 容器内的输入框自然收缩 */
 }
 
 .btn-col {
   flex: 0 0 auto;
+}
+
+/* 强制让数字输入框和选择框填满各自的 col */
+:deep(.el-input-number.is-without-controls),
+:deep(.el-input-number) {
+  width: 100% !important;
+}
+
+:deep(.el-select) {
+  width: 100% !important;
 }
 
 label {

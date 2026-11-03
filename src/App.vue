@@ -1,12 +1,12 @@
 <template>
   <div class="workbench-layout">
-    <!-- 左侧参数与控制面板 (360px) -->
-    <div class="layout-left">
+    <!-- 左侧参数与控制面板 (450px) -->
+    <aside class="layout-left">
       <ControlPanel />
-    </div>
+    </aside>
 
     <!-- 中间主舞台：仿真外壳 + 52x16 画布 + HUD -->
-    <div class="layout-center">
+    <main class="layout-center">
       <div class="preview-stage">
         <DeviceFrame>
           <DeviceCanvas
@@ -39,12 +39,12 @@
           </el-tag>
         </div>
       </div>
-    </div>
+    </main>
 
-    <!-- 右侧 JSON 代码高亮与设备直发区 (380px) -->
-    <div class="layout-right">
+    <!-- 右侧 JSON 代码高亮与设备直发区 (480px) -->
+    <aside class="layout-right">
       <JsonEditor />
-    </div>
+    </aside>
   </div>
 </template>
 
@@ -77,19 +77,16 @@ const onSelectCoord = (coord) => {
   if (store.pickTarget) {
     const { type, index, field } = store.pickTarget
 
-    // 1. Text 取点：同时写入 x 与 y
     if (type === 'text' && store.textItems[index]) {
       store.textItems[index].x = coord.x
       store.textItems[index].y = coord.y
       ElMessage.success(`已设置文本 #${index + 1} 坐标为 (${coord.x}, ${coord.y})`)
-    } 
-    // 2. Draw 取点：根据具体的图形字段同时写入对应的 (x, y) 对
-    else if (type === 'draw' && store.drawItems[index]) {
+    } else if (type === 'draw' && store.drawItems[index]) {
       const item = store.drawItems[index]
       if (field === 'dp_point' || field === 'rect_origin' || field === 'circle_center') {
         item.params[0] = coord.x
         item.params[1] = coord.y
-        ElMessage.success(`已设置起点/圆心坐标为 (${coord.x}, ${coord.y})`)
+        ElMessage.success(`已设置坐标为 (${coord.x}, ${coord.y})`)
       } else if (field === 'dl_start') {
         item.params[0] = coord.x
         item.params[1] = coord.y
@@ -101,7 +98,6 @@ const onSelectCoord = (coord) => {
       }
     }
 
-    // 取点完成，重置激活态
     store.pickTarget = null
   }
 }
@@ -111,30 +107,42 @@ const onSelectCoord = (coord) => {
 .workbench-layout {
   width: 100vw;
   height: 100vh;
+  max-height: 100vh;
   display: flex;
   background-color: #000000;
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 .layout-left {
-  width: 360px;
-  height: 100%;
+  width: 450px;
+  height: 100vh;
+  max-height: 100vh;
   flex-shrink: 0;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .layout-center {
   flex: 1;
-  height: 100%;
+  height: 100vh;
+  max-height: 100vh;
   display: flex;
   justify-content: center;
   align-items: center;
-  background-color: #000000;
+  background-color: #050507;
+  overflow: hidden;
+  padding: 16px;
+  box-sizing: border-box;
 }
 
 .layout-right {
-  width: 380px;
-  height: 100%;
+  width: 480px;
+  height: 100vh;
+  max-height: 100vh;
   flex-shrink: 0;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .preview-stage {
@@ -142,6 +150,7 @@ const onSelectCoord = (coord) => {
   flex-direction: column;
   align-items: center;
   gap: 20px;
+  max-width: 100%;
 }
 
 .status-hud {
