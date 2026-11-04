@@ -15,9 +15,26 @@
             <span class="brand-title">Ulanzi TC002</span>
             <span class="brand-sub">Pixel Console</span>
           </div>
-          <el-tag size="small" effect="dark" type="info" class="version-tag">
-            适用于 Ulanzi TC002 像素屏的 DIY 实时渲染系统
-          </el-tag>
+          
+          <div class="header-right-tools">
+            <!-- 导出纯净 PNG 下拉菜单 -->
+            <el-dropdown size="small" @command="handleExportPng">
+              <el-button size="small" type="primary" plain>
+                🖼️ 导出 PNG 贴图
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="1">原尺寸 52 × 16 (1x 物理像素)</el-dropdown-item>
+                  <el-dropdown-item command="16">高清贴图 832 × 256 (16x 纯净硬边)</el-dropdown-item>
+                  <el-dropdown-item command="32">超清贴图 1664 × 512 (32x 纯净硬边)</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+
+            <el-tag size="small" effect="dark" type="info" class="version-tag">
+              适用于 Ulanzi TC002 像素屏的 DIY 实时渲染系统
+            </el-tag>
+          </div>
         </header>
 
         <!-- 主舞台内容区域 -->
@@ -125,7 +142,7 @@ import DeviceCanvas from './components/DeviceCanvas.vue'
 import ControlPanel from './components/ControlPanel.vue'
 import JsonEditor from './components/JsonEditor.vue'
 import { useDeviceStore } from './stores/deviceStore.js'
-import { renderPayloadToBuffer } from './utils/drawEngine.js'
+import { renderPayloadToBuffer, exportBufferToPng } from './utils/drawEngine.js'
 
 const store = useDeviceStore()
 const currentCoord = ref(null)
@@ -138,6 +155,35 @@ const activeBuffer = computed(() => {
 
 const onHoverCoord = (coord) => {
   currentCoord.value = coord
+}
+
+// 格式化当前时间戳为 YYYYMMDD-HHmmss
+const formatDateTimeStamp = () => {
+  const d = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
+}
+
+// 导出纯净 PNG 文件
+const handleExportPng = (scaleStr) => {
+  try {
+    const scale = parseInt(scaleStr, 10) || 16
+    const dataUrl = exportBufferToPng(activeBuffer.value, scale)
+    const timeStamp = formatDateTimeStamp()
+    const sizeDesc = `${52 * scale}x${16 * scale}`
+    const fileName = `${store.appName || 'tc002'}_${sizeDesc}_${timeStamp}.png`
+
+    const link = document.createElement('a')
+    link.href = dataUrl
+    link.download = fileName
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+
+    ElMessage.success(`已导出纯净点阵贴图 (${sizeDesc}): ${fileName}`)
+  } catch (err) {
+    ElMessage.error(`导出图片失败: ${err.message}`)
+  }
 }
 
 const onDrawPixelOnStage = (coord) => {
@@ -287,6 +333,12 @@ const onSelectCoord = (coord) => {
   color: #7b8296;
   font-weight: 500;
   margin-left: 2px;
+}
+
+.header-right-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .version-tag {

@@ -261,3 +261,36 @@ export function renderPayloadToBuffer(payload) {
 
   return buffer
 }
+
+
+/**
+ * 将 52x16 像素色彩缓冲矩阵导出为纯净 PNG
+ * @param {Array<Array<string|null>>} buffer 52x16 像素色彩矩阵
+ * @param {number} scale 放大倍率（1 = 52x16 原始点阵，16 = 832x256 高清纹理）
+ * @returns {string} PNG DataURL
+ */
+export function exportBufferToPng(buffer, scale = 16) {
+  const canvas = document.createElement('canvas')
+  canvas.width = SCREEN_COLS * scale
+  canvas.height = SCREEN_ROWS * scale
+  const ctx = canvas.getContext('2d')
+
+  // 关闭图像平滑，保证严格像素级硬边
+  ctx.imageSmoothingEnabled = false
+
+  // 纯黑底色打底
+  ctx.fillStyle = '#000000'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+
+  for (let r = 0; r < SCREEN_ROWS; r++) {
+    for (let c = 0; c < SCREEN_COLS; c++) {
+      const color = buffer?.[r]?.[c]
+      if (color && color.toLowerCase() !== '#000000' && color.toLowerCase() !== '#000') {
+        ctx.fillStyle = color
+        ctx.fillRect(c * scale, r * scale, scale, scale)
+      }
+    }
+  }
+
+  return canvas.toDataURL('image/png')
+}
