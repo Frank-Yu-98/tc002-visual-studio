@@ -1,12 +1,30 @@
 <template>
   <div class="json-editor-container">
-    <!-- 第一段：JSON 实时展示与编辑 -->
     <section class="section-block section-json">
       <div class="section-header">
-        <div class="header-title">JSON Payload 实时调试</div>
+        <div class="header-left-box">
+          <span class="header-title">JSON Payload</span>
+          <el-tooltip
+            content="TC002 单包下发建议控制在 60 KB 以内，超限可能导致 ESP32 内存溢出丢弃请求"
+            placement="bottom"
+          >
+            <el-tag
+              size="small"
+              :type="payloadSizeStatus.type"
+              effect="plain"
+              class="size-badge"
+            >
+              {{ payloadSizeStatus.label }}
+            </el-tag>
+          </el-tooltip>
+        </div>
+
         <div class="action-btns">
-          <el-button size="small" @click="handleCopy">复制 JSON</el-button>
-          <el-button size="small" @click="handleExportJson">导出 JSON</el-button>
+          <el-button size="small" type="danger" plain @click="handleClearAll">
+            清空画布
+          </el-button>
+          <el-button size="small" @click="handleCopy">复制</el-button>
+          <el-button size="small" @click="handleExportJson">导出</el-button>
           <el-button size="small" type="primary" @click="handleFormat">格式化</el-button>
         </div>
       </div>
@@ -20,7 +38,6 @@
       </div>
     </section>
 
-    <!-- 第二段：HTTP / MQTT 发布配置 -->
     <section class="section-block section-publish">
       <div class="publish-header">
         <el-radio-group v-model="store.transportMode" size="small">
@@ -28,16 +45,37 @@
           <el-radio-button value="mqtt">MQTT (WebSocket)</el-radio-button>
         </el-radio-group>
 
-        <el-tag
-          v-if="store.transportMode === 'mqtt'"
-          size="small"
-          :type="store.mqttStatus === 'connected' ? 'success' : 'danger'"
-        >
-          {{ store.mqttStatus === 'connected' ? 'MQTT 已连' : '未连接' }}
-        </el-tag>
+        <div v-if="store.transportMode === 'mqtt'" class="mqtt-status-right">
+          <el-tooltip
+            placement="top-end"
+            :show-after="150"
+          >
+            <template #content>
+              <div style="max-width: 260px; line-height: 1.5;">
+                浏览器仅支持 WebSocket 协议连接 MQTT（非标准 1883 TCP 端口）。若使用 Docker 部署 EMQX / Mosquitto，请确认已映射并放行 WS 端口（如 8083）及路径（/mqtt）。
+              </div>
+            </template>
+            <el-icon class="mqtt-help-icon" :size="16">
+              <QuestionFilled />
+            </el-icon>
+          </el-tooltip>
+
+          <el-tag
+            size="small"
+            :type="store.mqttStatus === 'connected' ? 'success' : 'danger'"
+          >
+            <span class="tag-icon-wrap">
+              <el-icon>
+                <CircleCheckFilled v-if="store.mqttStatus === 'connected'" />
+                <CircleCloseFilled v-else />
+              </el-icon>
+              <span>{{ store.mqttStatus === 'connected' ? 'MQTT 已连' : '未连接' }}</span>
+            </span>
+          </el-tag>
+        </div>
       </div>
 
-      <!-- HTTP 模式 -->
+      <!-- HTTP 直发面板 -->
       <div v-if="store.transportMode === 'http'" class="publish-body">
         <div class="form-row">
           <el-input
@@ -45,24 +83,82 @@
             v-model="store.deviceIp"
             placeholder="设备 IP (192.168.x.x)"
             clearable
-            style="flex: 2;"
+            style="flex: 1.7;"
             @input="onIpInput"
             @blur="validateIp"
           />
-          <el-input
-            size="small"
-            v-model="store.appName"
-            placeholder="应用名 (字母/数字/_)"
-            maxlength="32"
-            clearable
-            style="flex: 1.2;"
-            @input="onAppNameInput"
-          />
+
+          <div class="app-name-combo" style="flex: 1.5;">
+            <el-input
+              size="small"
+              v-model="store.appName"
+              placeholder="应用名 (字母/数字/_)"
+              maxlength="32"
+              clearable
+              @input="onAppNameInput"
+            />
+            <el-popover
+              v-model:visible="appListPopoverVisible"
+              placement="top-end"
+              :width="230"
+              trigger="click"
+              @show="loadCustomAppList"
+            >
+              <template #reference>
+                <el-button
+                  size="small"
+                  :icon="List"
+                  title="查看设备已创建的 Custom App 列表"
+                  class="app-list-trigger-btn"
+                />
+              </template>
+
+              <div class="app-list-popover">
+                <div class="app-list-header">
+                  <span class="app-list-title">
+                    {{ appListSource === 'device' ? '设备在线 App 列表' : '本地历史 App 记录' }}
+                  </span>
+                  <el-button
+                    link
+                    type="primary"
+                    size="small"
+                    :icon="Refresh"
+                    :loading="isLoadingAppList"
+                    @click="loadCustomAppList"
+                  >
+                    刷新
+                  </el-button>
+                </div>
+
+                <div v-if="displayedAppList.length === 0" class="app-list-empty">
+                  {{ isLoadingAppList ? '正在查询设备...' : '暂无可用应用记录' }}
+                </div>
+
+                <div v-else class="app-list-items">
+                  <div
+                    v-for="name in displayedAppList"
+                    :key="name"
+                    class="app-list-item"
+                    :class="{ active: store.appName === name }"
+                    @click="selectAppFromList(name)"
+                  >
+                    <span class="app-item-name">{{ name }}</span>
+                    <el-tag v-if="store.appName === name" size="small" type="success" effect="plain">
+                      当前
+                    </el-tag>
+                  </div>
+                </div>
+              </div>
+            </el-popover>
+          </div>
         </div>
+
         <div class="form-row">
           <el-button
             size="small"
             :type="isPayloadEmpty ? 'danger' : 'primary'"
+            :icon="isPayloadEmpty ? Delete : Promotion"
+            class="publish-action-btn"
             style="flex: 2;"
             :loading="isPushing"
             @click="onPushHttp"
@@ -72,7 +168,10 @@
           <el-button
             size="small"
             type="success"
+            :icon="Switch"
+            class="publish-action-btn"
             style="flex: 1;"
+            :loading="isSwitching"
             @click="onSwitchApp"
           >
             切到该应用
@@ -80,7 +179,7 @@
         </div>
       </div>
 
-      <!-- MQTT 模式 -->
+      <!-- MQTT (WebSocket) 面板 -->
       <div v-else class="publish-body">
         <div class="form-row">
           <el-input
@@ -94,6 +193,8 @@
           <el-button
             size="small"
             :type="store.mqttStatus === 'connected' ? 'danger' : 'primary'"
+            :icon="store.mqttStatus === 'connected' ? Close : Link"
+            class="publish-action-btn"
             @click="toggleMqttConnection"
           >
             {{ store.mqttStatus === 'connected' ? '断开' : '连接' }}
@@ -131,7 +232,9 @@
         <el-button
           size="small"
           :type="isPayloadEmpty ? 'danger' : 'primary'"
+          :icon="isPayloadEmpty ? Delete : Promotion"
           :disabled="store.mqttStatus !== 'connected'"
+          class="publish-action-btn"
           @click="onPushMqtt"
         >
           {{ isPayloadEmpty ? '发布空消息以注销 App' : '发布到 MQTT Topic' }}
@@ -139,9 +242,7 @@
       </div>
     </section>
 
-    <!-- 第三段：按键与设备控制 -->
     <section class="section-block section-control">
-      <!-- 亮度调节 -->
       <div class="control-row brightness-row">
         <span class="control-label">屏幕亮度</span>
         <el-slider
@@ -155,7 +256,6 @@
         <span class="val-text">{{ store.brightness }}%</span>
       </div>
 
-      <!-- 旋钮操作 -->
       <div class="control-row key-group">
         <span class="sub-group-title">旋钮操作:</span>
         <div class="btn-grid-4">
@@ -166,7 +266,6 @@
         </div>
       </div>
 
-      <!-- 实体按键操作 (2 | 1 | 2 结构) -->
       <div class="control-row key-group">
         <span class="sub-group-title">按键操作:</span>
         <div class="btn-grid-custom">
@@ -197,12 +296,25 @@ import { Codemirror } from 'vue-codemirror'
 import { json } from '@codemirror/lang-json'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { useDeviceStore, stringifyCompact } from '../stores/deviceStore.js'
+import {
+  Promotion,
+  Switch,
+  Link,
+  Close,
+  Delete,
+  CircleCheckFilled,
+  CircleCloseFilled,
+  QuestionFilled,
+  List,
+  Refresh
+} from '@element-plus/icons-vue'
+import { useDeviceStore, stringifyVisualCompact } from '../stores/deviceStore.js'
 import {
   pushCustomApp,
   switchCustomApp,
   sendKeyEvent,
   setBrightness,
+  fetchCustomAppList,
   connectMqtt,
   publishMqttPayload,
   disconnectMqtt
@@ -211,17 +323,117 @@ import {
 const store = useDeviceStore()
 const extensions = [json(), oneDark]
 
-const editorCode = ref(store.jsonString)
+const editorCode = ref(store.visualJsonString)
 const isPushing = ref(false)
+const isSwitching = ref(false)
 let isInternalChange = false
+let lastKeyTriggerTime = 0
+let brightnessTimer = null
+let asciiWarnTimer = null
+
+// Custom App 列表状态 (设备在线拉取优先 + 本地推送历史自动兜底)
+const APP_HISTORY_KEY = 'ulanzi_app_name_history'
+const loadAppHistory = () => {
+  try {
+    const raw = localStorage.getItem(APP_HISTORY_KEY)
+    const arr = raw ? JSON.parse(raw) : []
+    return Array.isArray(arr) ? arr : []
+  } catch {
+    return []
+  }
+}
+const localAppHistory = ref(loadAppHistory())
+const deviceAppList = ref([])
+const appListSource = ref('local')
+const appListPopoverVisible = ref(false)
+const isLoadingAppList = ref(false)
+
+const displayedAppList = computed(() => {
+  return appListSource.value === 'device' ? deviceAppList.value : localAppHistory.value
+})
+
+const recordAppHistory = (name, remove = false) => {
+  if (!name) return
+  const filtered = localAppHistory.value.filter((item) => item !== name)
+  if (!remove) {
+    filtered.unshift(name)
+  }
+  localAppHistory.value = filtered.slice(0, 15)
+  try {
+    localStorage.setItem(APP_HISTORY_KEY, JSON.stringify(localAppHistory.value))
+  } catch {}
+}
+
+const loadCustomAppList = async () => {
+  if (!store.deviceIp || !REGEX_IPV4.test(store.deviceIp)) {
+    appListSource.value = 'local'
+    return
+  }
+
+  isLoadingAppList.value = true
+  try {
+    const res = await fetchCustomAppList(store.deviceIp)
+    deviceAppList.value = res.apps
+    appListSource.value = 'device'
+    // 同步合并到本地历史
+    res.apps.forEach((n) => recordAppHistory(n, false))
+  } catch {
+    // 若固件未开放 GET 跨域响应头或设备离线，无感降级为本地历史记录
+    appListSource.value = 'local'
+  } finally {
+    isLoadingAppList.value = false
+  }
+}
+
+const selectAppFromList = (name) => {
+  store.appName = name
+  appListPopoverVisible.value = false
+}
 
 const isPayloadEmpty = computed(() => {
   return Object.keys(store.payloadObject).length === 0
 })
 
+const MAX_PAYLOAD_BYTES = 60 * 1024
+const payloadSizeStatus = computed(() => {
+  const bytes = store.payloadByteSize
+  const kb = (bytes / 1024).toFixed(1)
+  if (bytes > MAX_PAYLOAD_BYTES) {
+    return { type: 'danger', label: `${kb} / 60 KB (超限)` }
+  }
+  if (bytes > 45 * 1024) {
+    return { type: 'warning', label: `${kb} / 60 KB` }
+  }
+  return { type: 'info', label: `${kb} KB` }
+})
+
 const REGEX_IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
 const REGEX_WS_URL = /^wss?:\/\/[^\s/$.?#].[^\s]*$/i
 const REGEX_APP_NAME = /^[a-zA-Z0-9_-]{1,32}$/
+
+const handleHttpNetworkError = (err, actionDesc = '请求') => {
+  const msg = err?.message || String(err)
+  const isHttpsPage = window.location.protocol === 'https:'
+
+  if (msg.includes('Failed to fetch') || msg.includes('NetworkError') || err?.name === 'TypeError') {
+    if (isHttpsPage) {
+      ElMessageBox.alert(
+        '当前页面通过 HTTPS 加载，浏览器安全策略会阻止向局域网 HTTP 设备发送请求（Mixed Content 拦截）。\n\n解决方法：\n1. 请通过 HTTP 地址（如局域网部署的 Docker/本地服务）访问本工具；\n2. 或切换至上方的「MQTT (WebSocket)」模式进行下发。',
+        `${actionDesc}被浏览器安全策略拦截`,
+        { confirmButtonText: '我知道了', type: 'warning' }
+      )
+    } else {
+      ElMessage.error({
+        message: `${actionDesc}失败 (Failed to fetch)：请确认设备 IP (${store.deviceIp}) 在线且处于同一局域网，同时检查浏览器是否允许了“本地网络访问/CORS”权限，或尝试使用 MQTT 下发。`,
+        duration: 5000
+      })
+    }
+  } else if (err?.name === 'AbortError' || msg.includes('timeout')) {
+    ElMessage.error(`${actionDesc}超时：设备 (${store.deviceIp}) 未响应，请检查网络连接或设备状态。`)
+  } else {
+    ElMessage.error(`${actionDesc}异常: ${msg}`)
+  }
+}
 
 const onIpInput = (val) => {
   store.deviceIp = val.replace(/[^0-9.]/g, '')
@@ -270,44 +482,91 @@ const validateTopic = () => {
 }
 
 watch(
-  () => store.jsonString,
+  () => store.visualJsonString,
   (newVal) => {
-    if (!isInternalChange) {
+    if (editorCode.value !== newVal) {
+      isInternalChange = true
       editorCode.value = newVal
+      setTimeout(() => {
+        isInternalChange = false
+      }, 50)
     }
   }
 )
 
+const checkEditorAsciiCompliance = (jsonStr) => {
+  if (jsonStr.includes('[已折叠 ')) return
+  try {
+    const obj = JSON.parse(jsonStr)
+    let hasInvalidChar = false
+
+    if (Array.isArray(obj.text)) {
+      for (const item of obj.text) {
+        if (typeof item?.content === 'string' && /[^\x20-\x7E]/.test(item.content)) {
+          hasInvalidChar = true
+          break
+        }
+      }
+    }
+
+    if (!hasInvalidChar && Array.isArray(obj.draw)) {
+      for (const item of obj.draw) {
+        if (Array.isArray(item?.dt) && typeof item.dt[2] === 'string' && /[^\x20-\x7E]/.test(item.dt[2])) {
+          hasInvalidChar = true
+          break
+        }
+      }
+    }
+
+    if (hasInvalidChar) {
+      clearTimeout(asciiWarnTimer)
+      asciiWarnTimer = setTimeout(() => {
+        ElMessage.warning('TC002 固件仅支持 ASCII 可见字符 (0x20-0x7E)，中文或特殊符号已自动过滤')
+      }, 600)
+    }
+  } catch {}
+}
+
 const handleEditorChange = (val) => {
-  isInternalChange = true
+  if (isInternalChange) return
+  checkEditorAsciiCompliance(val)
   store.updateFromJson(val)
-  setTimeout(() => {
-    isInternalChange = false
-  }, 50)
+}
+
+const handleClearAll = () => {
+  if (isPayloadEmpty.value && store.imageItems.length === 0 && store.textItems.length === 0 && store.drawItems.length === 0) {
+    ElMessage.info('当前画布已经是空的了')
+    return
+  }
+
+  ElMessageBox.confirm(
+    '确定要清空当前画布上的所有图像、文本与绘图图层吗？（已保存的草稿快照不会受影响）',
+    '清空画布确认',
+    {
+      confirmButtonText: '确认清空',
+      cancelButtonText: '取消',
+      type: 'warning'
+    }
+  ).then(() => {
+    store.clearAllLayers()
+    ElMessage.success('已清空画布')
+  }).catch(() => {})
 }
 
 const handleCopy = () => {
-  navigator.clipboard.writeText(editorCode.value)
-  ElMessage.success('JSON 已成功复制到剪贴板')
+  navigator.clipboard.writeText(store.jsonString)
+  ElMessage.success('完整 JSON 已成功复制到剪贴板')
 }
 
-// 格式化当前本地时间为 YYYYMMDD-HHmmss
 const formatDateTimeStamp = () => {
   const d = new Date()
   const pad = (n) => String(n).padStart(2, '0')
-  const YYYY = d.getFullYear()
-  const MM = pad(d.getMonth() + 1)
-  const DD = pad(d.getDate())
-  const HH = pad(d.getHours())
-  const mm = pad(d.getMinutes())
-  const ss = pad(d.getSeconds())
-  return `${YYYY}${MM}${DD}-${HH}${mm}${ss}`
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
 }
 
-// 导出当前编辑区内容为 .json 文件
 const handleExportJson = () => {
   try {
-    const textToExport = editorCode.value || '{}'
+    const textToExport = store.jsonString || '{}'
     const blob = new Blob([textToExport], { type: 'application/json;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -319,7 +578,7 @@ const handleExportJson = () => {
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
-    ElMessage.success(`已导出文件: ${fileName}`)
+    ElMessage.success(`已导出完整文件: ${fileName}`)
   } catch (err) {
     ElMessage.error(`导出失败: ${err.message}`)
   }
@@ -328,14 +587,35 @@ const handleExportJson = () => {
 const handleFormat = () => {
   try {
     const obj = JSON.parse(editorCode.value)
-    editorCode.value = stringifyCompact(obj, 2)
-    ElMessage.success('格式化完成')
+    store.updateFromJson(JSON.stringify(obj))
+    isInternalChange = true
+    editorCode.value = store.visualJsonString
+    setTimeout(() => {
+      isInternalChange = false
+    }, 50)
+    ElMessage.success('格式化完成（已自动清洗非 ASCII 字符）')
   } catch {
     ElMessage.error('JSON 语法错误，无法格式化')
   }
 }
 
+const checkPayloadSizeBeforeSend = async () => {
+  if (store.payloadByteSize > MAX_PAYLOAD_BYTES) {
+    const kb = (store.payloadByteSize / 1024).toFixed(1)
+    await ElMessageBox.confirm(
+      `当前下发的 JSON 总体积为 ${kb} KB，已超出 TC002 固件单包建议上限（60 KB），设备端可能因内存不足丢弃请求。是否仍要强行发送？`,
+      'Payload 体积超限预警',
+      {
+        confirmButtonText: '强行发送',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+  }
+}
+
 const onPushHttp = async () => {
+  if (isPushing.value) return
   if (!store.deviceIp) {
     ElMessage.warning('请先填写设备局域网 IP')
     return
@@ -357,6 +637,12 @@ const onPushHttp = async () => {
       ElMessage.info('已取消操作')
       return
     }
+  } else {
+    try {
+      await checkPayloadSizeBeforeSend()
+    } catch {
+      return
+    }
   }
 
   isPushing.value = true
@@ -364,70 +650,110 @@ const onPushHttp = async () => {
     const res = await pushCustomApp(store.deviceIp, store.appName, store.payloadObject)
     if (res.success && res.code === 200) {
       if (isPayloadEmpty.value) {
+        recordAppHistory(store.appName, true)
         ElMessage.success(`设备端应用 "${store.appName}" 已成功注销`)
       } else {
+        recordAppHistory(store.appName, false)
         ElMessage.success('成功推送至 Ulanzi 设备！')
       }
     } else {
       ElMessage.error(res.message || '操作失败，设备未正常接收')
     }
   } catch (err) {
-    ElMessage.error(`下发异常: ${err.message}`)
+    handleHttpNetworkError(err, '推送画面')
   } finally {
     isPushing.value = false
   }
 }
 
 const onSwitchApp = async () => {
+  if (isSwitching.value) return
   if (!store.deviceIp) {
     ElMessage.warning('请先填写设备 IP')
     return
   }
   if (!validateIp() || !validateAppName()) return
 
+  isSwitching.value = true
   try {
     const res = await switchCustomApp(store.deviceIp, store.appName)
     if (res.success && res.code === 200) {
+      recordAppHistory(store.appName, false)
       ElMessage.success(`设备已切换到 ${store.appName}`)
     } else {
       ElMessage.error(res.message || '切换失败')
     }
   } catch (err) {
-    ElMessage.error(`切换失败: ${err.message}`)
+    handleHttpNetworkError(err, '切换应用')
+  } finally {
+    isSwitching.value = false
   }
 }
 
-const onBrightnessChange = async (val) => {
+const onBrightnessChange = (val) => {
   if (!store.deviceIp || !validateIp()) return
-  try {
-    await setBrightness(store.deviceIp, val)
-  } catch (err) {
-    ElMessage.error(`调整亮度失败: ${err.message}`)
+  const clamped = Math.max(5, Math.min(100, Math.round(val)))
+  const lowVal = Math.min(Math.max(5, Math.min(clamped - 1, 20)), clamped)
+  const highVal = Math.max(Math.min(100, Math.max(clamped + 1, 100)), clamped)
+
+  store.brightnessLevel = 'mid'
+  store.brightnessLevels = {
+    low: lowVal,
+    mid: clamped,
+    high: highVal
   }
+
+  clearTimeout(brightnessTimer)
+  brightnessTimer = setTimeout(async () => {
+    try {
+      await setBrightness(store.deviceIp, clamped)
+    } catch (err) {
+      handleHttpNetworkError(err, '调整亮度')
+    }
+  }, 200)
+}
+
+const syncBrightnessLevel = (direction) => {
+  const order = ['low', 'mid', 'high']
+  let idx = order.indexOf(store.brightnessLevel)
+  if (idx === -1) idx = 1
+
+  if (direction === 'down') {
+    idx = Math.max(0, idx - 1)
+  } else {
+    idx = Math.min(order.length - 1, idx + 1)
+  }
+
+  const nextLevel = order[idx]
+  store.brightnessLevel = nextLevel
+  store.brightness = store.brightnessLevels[nextLevel]
 }
 
 const onSimKeyEvent = async (key, event) => {
+  const now = Date.now()
+  if (now - lastKeyTriggerTime < 150) return
+  lastKeyTriggerTime = now
+
   if (!store.deviceIp) {
     ElMessage.warning('请先填写设备 IP')
     return
   }
   if (!validateIp()) return
 
-  if (key === 'left' && event === 'longPress') {
-    store.brightness = Math.max(5, store.brightness - 10)
-  } else if (key === 'right' && event === 'longPress') {
-    store.brightness = Math.min(100, store.brightness + 10)
-  }
-
   try {
     const res = await sendKeyEvent(store.deviceIp, key, event)
     if (res.success && res.code === 200) {
       ElMessage.success(`指令已送达: ${key} -> ${event}`)
+      if (event === 'longPress' && key === 'left') {
+        syncBrightnessLevel('down')
+      } else if (event === 'longPress' && key === 'right') {
+        syncBrightnessLevel('up')
+      }
     } else {
       ElMessage.error(res.message || '指令执行失败')
     }
   } catch (err) {
-    ElMessage.error(`按键下发失败: ${err.message}`)
+    handleHttpNetworkError(err, '按键下发')
   }
 }
 
@@ -469,6 +795,12 @@ const onPushMqtt = async () => {
       ElMessage.info('已取消发布')
       return
     }
+  } else {
+    try {
+      await checkPayloadSizeBeforeSend()
+    } catch {
+      return
+    }
   }
 
   try {
@@ -506,7 +838,7 @@ const onPushMqtt = async () => {
 
 .section-header {
   height: 42px;
-  padding: 0 14px;
+  padding: 0 12px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -515,15 +847,33 @@ const onPushMqtt = async () => {
   flex-shrink: 0;
 }
 
+.header-left-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .header-title {
   font-size: 13px;
   font-weight: 600;
   color: #cfd3dc;
 }
 
+.size-badge {
+  font-family: monospace;
+  font-size: 10px;
+  height: 20px;
+  padding: 0 6px;
+}
+
 .action-btns {
   display: flex;
-  gap: 8px;
+  gap: 6px;
+}
+
+.action-btns :deep(.el-button) {
+  padding: 4px 8px;
+  margin-left: 0;
 }
 
 .editor-body {
@@ -561,6 +911,29 @@ const onPushMqtt = async () => {
   align-items: center;
 }
 
+.mqtt-status-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mqtt-help-icon {
+  color: #e6a23c;
+  cursor: pointer;
+  transition: color 0.2s, transform 0.2s;
+}
+
+.mqtt-help-icon:hover {
+  color: #f3c278;
+  transform: scale(1.1);
+}
+
+.tag-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .publish-body {
   display: flex;
   flex-direction: column;
@@ -570,6 +943,86 @@ const onPushMqtt = async () => {
 .form-row {
   display: flex;
   gap: 8px;
+}
+
+.app-name-combo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.app-list-trigger-btn {
+  padding: 0 7px !important;
+  flex-shrink: 0;
+}
+
+.app-list-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.app-list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #2a2c38;
+}
+
+.app-list-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #cfd3dc;
+}
+
+.app-list-empty {
+  font-size: 12px;
+  color: #7b8296;
+  text-align: center;
+  padding: 12px 0;
+}
+
+.app-list-items {
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.app-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  font-family: monospace;
+  color: #cfd3dc;
+  background: #181920;
+  transition: background 0.15s;
+}
+
+.app-list-item:hover {
+  background: #242632;
+}
+
+.app-list-item.active {
+  border: 1px solid rgba(0, 255, 102, 0.35);
+  color: #00ff66;
+}
+
+.app-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.publish-action-btn {
+  font-size: 13px !important;
+  height: 28px !important;
 }
 
 .section-control {
@@ -591,28 +1044,28 @@ const onPushMqtt = async () => {
 }
 
 .control-label {
-  font-size: 11px;
+  font-size: 12px;
   color: #7b8296;
-  width: 52px;
+  width: 56px;
   flex-shrink: 0;
 }
 
 .val-text {
-  font-size: 11px;
+  font-size: 12px;
   color: #34d399;
   font-family: monospace;
-  width: 34px;
+  width: 36px;
   text-align: right;
   flex-shrink: 0;
 }
 
 .key-group {
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .sub-group-title {
-  font-size: 10px;
+  font-size: 11px;
   color: #656b7c;
   font-weight: 600;
 }
@@ -627,7 +1080,7 @@ const onPushMqtt = async () => {
   display: grid;
   grid-template-columns: 1fr 0.9fr 1fr;
   grid-template-rows: auto auto;
-  gap: 5px;
+  gap: 6px;
 }
 
 .btn-left-top {
@@ -658,8 +1111,10 @@ const onPushMqtt = async () => {
 
 :deep(.btn-grid-4 .el-button),
 :deep(.btn-grid-custom .el-button) {
-  padding: 5px 2px !important;
-  font-size: 11px !important;
+  padding: 6px 4px !important;
+  font-size: 13px !important;
+  height: auto !important;
+  min-height: 28px;
   margin-left: 0 !important;
   width: 100%;
   justify-content: center;

@@ -1,7 +1,7 @@
 <template>
   <div class="workbench-layout">
     <!-- 左侧参数与控制面板 (450px) -->
-    <aside class="layout-left">
+    <aside class="layout-left" ref="tourStep1Ref">
       <ControlPanel />
     </aside>
 
@@ -17,10 +17,13 @@
           </div>
           
           <div class="header-right-tools">
-            <!-- 导出纯净 PNG 下拉菜单 -->
+            <el-button size="small" plain :icon="Compass" @click="startTour">
+              使用引导
+            </el-button>
+
             <el-dropdown size="small" @command="handleExportPng">
-              <el-button size="small" type="primary" plain>
-                🖼️ 导出 PNG 贴图
+              <el-button size="small" type="primary" plain :icon="Picture">
+                导出 PNG 贴图
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
@@ -39,7 +42,6 @@
 
         <!-- 主舞台内容区域 -->
         <div class="preview-stage">
-          <!-- 正在主屏编辑 db 时的顶部悬浮工具栏 -->
           <div v-if="store.editingDbIndex !== null" class="db-editor-floating-bar">
             <el-tag type="danger" effect="dark" size="small">
               位图主屏直画模式 (#{{ store.editingDbIndex + 1 }})
@@ -64,20 +66,21 @@
               type="success"
               @click="store.editingDbIndex = null"
             >
-              完成绘制
+              完成绘制 (ESC)
             </el-button>
           </div>
 
-          <DeviceFrame>
-            <DeviceCanvas
-              :pixelBuffer="activeBuffer"
-              @hover-coord="onHoverCoord"
-              @select-coord="onSelectCoord"
-              @draw-pixel="onDrawPixelOnStage"
-            />
-          </DeviceFrame>
+          <div class="device-stage-glow" ref="tourStep2Ref">
+            <DeviceFrame>
+              <DeviceCanvas
+                :pixelBuffer="activeBuffer"
+                @hover-coord="onHoverCoord"
+                @select-coord="onSelectCoord"
+                @draw-pixel="onDrawPixelOnStage"
+              />
+            </DeviceFrame>
+          </div>
 
-          <!-- 状态与坐标 HUD -->
           <div class="status-hud">
             <el-tag size="large" effect="plain" type="info" class="hud-tag spec-tag">
               屏幕规格: 52 × 16
@@ -96,7 +99,7 @@
               :type="store.pickTarget ? 'danger' : (selectedCoord ? 'warning' : 'info')"
               class="hud-tag select-tag"
             >
-              {{ store.editingDbIndex !== null ? '按住鼠标左键即可在主屏涂抹' : (store.pickTarget ? '请在屏幕上点击目标点...' : (selectedCoord ? `选定: X:${selectedCoord.x} Y:${selectedCoord.y}` : '未选取')) }}
+              {{ store.editingDbIndex !== null ? '按住左键涂抹 / ESC 退出' : (store.pickTarget ? '点击目标点 (ESC 取消)...' : (selectedCoord ? `选定: X:${selectedCoord.x} Y:${selectedCoord.y}` : '未选取')) }}
             </el-tag>
           </div>
         </div>
@@ -131,12 +134,62 @@
     <aside class="layout-right">
       <JsonEditor />
     </aside>
+
+    <!-- 新手漫游式引导 -->
+    <el-tour
+      v-model="tourOpen"
+      :mask="{ color: 'rgba(0, 0, 0, 0.72)' }"
+      :scroll-into-view-options="false"
+      @finish="markTourDone"
+      @close="markTourDone"
+    >
+      <el-tour-step
+        :target="() => tourStep1Ref"
+        placement="right"
+        title="1. 图层编排与参数配置"
+        description="在这里添加 PNG/GIF 图像、ASCII 文本及绘图指令。支持通过上下箭头调整图层遮挡层级，也可在「草稿快照」中一键载入内置动态模板。"
+        :next-button-props="{ children: '下一步' }"
+      />
+      <el-tour-step
+        :target="() => tourStep2Ref"
+        placement="bottom"
+        title="2. 52×16 实时仿真舞台"
+        description="1:1 模拟物理 LED 灯珠显示与 GIF 帧动画。点击右侧参数的取点图标可直接在屏幕上点选坐标；进入位图直画模式后还可按住鼠标直接涂抹像素。"
+        :prev-button-props="{ children: '上一步' }"
+        :next-button-props="{ children: '下一步' }"
+      />
+      <el-tour-step
+        :target="getJsonSectionTarget"
+        placement="left"
+        title="3. 所见即所得 JSON 协议"
+        description="右侧实时生成标准通讯报文（单包建议 ≤ 60 KB）。超长 Base64 图片与位图数组已视觉折叠以方便阅读，复制、导出或下发时会自动还原完整数据。"
+        :prev-button-props="{ children: '上一步' }"
+        :next-button-props="{ children: '下一步' }"
+      />
+      <el-tour-step
+        :target="getPublishSectionTarget"
+        placement="left-end"
+        title="4. HTTP / MQTT 双模下发"
+        description="填入设备局域网 IP 后，建议先点击「切到该应用」使屏幕进入自定义视图，再点「推送画面」即可实时刷新。也支持通过 WebSocket 连接 MQTT 推送。"
+        :prev-button-props="{ children: '上一步' }"
+        :next-button-props="{ children: '下一步' }"
+      />
+      <el-tour-step
+        :target="getControlSectionTarget"
+        placement="left-end"
+        title="5. 硬件亮度与按键模拟"
+        description="支持滑块调节设备三档屏幕亮度，也可直接远程触发旋钮旋转、按压及物理三按键的短按与长按事件。"
+        :prev-button-props="{ children: '上一步' }"
+        :next-button-props="{ children: '完成' }"
+      />
+    </el-tour>
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Picture, Compass } from '@element-plus/icons-vue'
 import DeviceFrame from './components/DeviceFrame.vue'
 import DeviceCanvas from './components/DeviceCanvas.vue'
 import ControlPanel from './components/ControlPanel.vue'
@@ -149,22 +202,115 @@ const currentCoord = ref(null)
 const selectedCoord = ref(null)
 const quickPalette = ['#FFFFFF', '#FF0055', '#FF9900', '#00FF66', '#00F2FF', '#000000']
 
+// 漫游引导状态与精确定位函数
+const TOUR_STORAGE_KEY = 'ulanzi_tc002_tour_done'
+const tourOpen = ref(false)
+const tourStep1Ref = ref(null)
+const tourStep2Ref = ref(null)
+
+const getJsonSectionTarget = () => document.querySelector('.layout-right .section-json')
+const getPublishSectionTarget = () => document.querySelector('.layout-right .section-publish')
+const getControlSectionTarget = () => document.querySelector('.layout-right .section-control')
+
+const startTour = () => {
+  tourOpen.value = true
+}
+
+const markTourDone = () => {
+  try {
+    localStorage.setItem(TOUR_STORAGE_KEY, '1')
+  } catch {}
+}
+
+const gifFrameIndices = reactive({})
+const gifAccumulatedTime = {}
+let rafId = null
+let lastTimestamp = 0
+
+const tickAnimation = (timestamp) => {
+  if (!lastTimestamp) lastTimestamp = timestamp
+  const dt = timestamp - lastTimestamp
+  lastTimestamp = timestamp
+
+  for (const item of store.imageItems) {
+    if (!item.visible || !item.isGif || !Array.isArray(item.frames) || item.frames.length <= 1) {
+      continue
+    }
+
+    const id = item.id
+    if (gifFrameIndices[id] === undefined) {
+      gifFrameIndices[id] = 0
+      gifAccumulatedTime[id] = 0
+    }
+
+    gifAccumulatedTime[id] += dt
+    const currentFrame = item.frames[gifFrameIndices[id]]
+    const frameDelay = currentFrame?.delay || 100
+
+    if (gifAccumulatedTime[id] >= frameDelay) {
+      gifAccumulatedTime[id] %= frameDelay
+      gifFrameIndices[id] = (gifFrameIndices[id] + 1) % item.frames.length
+    }
+  }
+
+  rafId = requestAnimationFrame(tickAnimation)
+}
+
+const handleGlobalKeydown = (e) => {
+  if (e.key === 'Escape') {
+    if (store.editingDbIndex !== null) {
+      store.editingDbIndex = null
+      ElMessage.info('已退出位图主屏直画模式')
+    } else if (store.pickTarget !== null) {
+      store.pickTarget = null
+      ElMessage.info('已取消屏幕取点')
+    }
+  }
+}
+
+onMounted(() => {
+  rafId = requestAnimationFrame(tickAnimation)
+  window.addEventListener('keydown', handleGlobalKeydown)
+
+  try {
+    if (!localStorage.getItem(TOUR_STORAGE_KEY)) {
+      setTimeout(() => {
+        tourOpen.value = true
+      }, 600)
+    }
+  } catch {}
+})
+
+onUnmounted(() => {
+  if (rafId) cancelAnimationFrame(rafId)
+  window.removeEventListener('keydown', handleGlobalKeydown)
+})
+
+const activeImageFrames = computed(() => {
+  return store.imageItems
+    .filter((item) => item.visible && item.data)
+    .map((item) => {
+      if (!Array.isArray(item.frames) || item.frames.length === 0) return null
+      const fIdx = gifFrameIndices[item.id] || 0
+      const safeIdx = fIdx < item.frames.length ? fIdx : 0
+      return item.frames[safeIdx]?.pixels || null
+    })
+})
+
 const activeBuffer = computed(() => {
-  return renderPayloadToBuffer(store.payloadObject)
+  return renderPayloadToBuffer(store.payloadObject, activeImageFrames.value)
 })
 
 const onHoverCoord = (coord) => {
   currentCoord.value = coord
 }
 
-// 格式化当前时间戳为 YYYYMMDD-HHmmss
 const formatDateTimeStamp = () => {
   const d = new Date()
   const pad = (n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
 }
 
-// 导出纯净 PNG 文件
 const handleExportPng = (scaleStr) => {
   try {
     const scale = parseInt(scaleStr, 10) || 16
@@ -214,7 +360,13 @@ const onSelectCoord = (coord) => {
   if (store.pickTarget) {
     const { type, index, field } = store.pickTarget
 
-    if (type === 'text' && store.textItems[index]) {
+    if (type === 'image' && store.imageItems[index]) {
+      const imgItem = store.imageItems[index]
+      if (field === 'image_pos') {
+        imgItem.position = [coord.x, coord.y]
+        ElMessage.success(`已设置图像 #${index + 1} 起始坐标为 (${coord.x}, ${coord.y})`)
+      }
+    } else if (type === 'text' && store.textItems[index]) {
       const textItem = store.textItems[index]
       if (field === 'point') {
         textItem.x = coord.x
@@ -253,6 +405,53 @@ const onSelectCoord = (coord) => {
 }
 </script>
 
+<!-- 全局暗黑细滚动条样式 -->
+<style>
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2b2d3a transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 128, 152, 0.25);
+  border-radius: 3px;
+  transition: background 0.2s;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(145, 155, 185, 0.48);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.el-tour__content {
+  background-color: #181920 !important;
+  border: 1px solid #2e3140 !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65) !important;
+}
+
+.el-tour__title {
+  color: #f0f3f8 !important;
+  font-weight: 600 !important;
+}
+
+.el-tour__description {
+  color: #a8b0c4 !important;
+  line-height: 1.6 !important;
+}
+</style>
+
 <style scoped>
 .workbench-layout {
   width: 100vw;
@@ -281,7 +480,11 @@ const onSelectCoord = (coord) => {
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  background-color: #050507;
+  background-color: #060609;
+  background-image:
+    radial-gradient(circle at 50% 48%, rgba(0, 242, 255, 0.04) 0%, transparent 62%),
+    radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 100% 100%, 20px 20px;
   overflow: hidden;
   padding: 20px 24px;
   box-sizing: border-box;
@@ -296,7 +499,6 @@ const onSelectCoord = (coord) => {
   align-items: center;
 }
 
-/* 顶部标识栏 */
 .stage-header {
   width: 100%;
   display: flex;
@@ -304,7 +506,7 @@ const onSelectCoord = (coord) => {
   align-items: center;
   flex-shrink: 0;
   padding-bottom: 12px;
-  border-bottom: 1px solid #14141a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .brand-badge {
@@ -338,7 +540,7 @@ const onSelectCoord = (coord) => {
 .header-right-tools {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .version-tag {
@@ -346,15 +548,23 @@ const onSelectCoord = (coord) => {
   font-size: 11px;
 }
 
-/* 仿真主舞台 */
 .preview-stage {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 18px;
   max-width: 100%;
   position: relative;
   margin: auto 0;
+}
+
+.device-stage-glow {
+  border-radius: 20px;
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, 0.75),
+    0 0 60px rgba(0, 242, 255, 0.05),
+    0 0 110px rgba(0, 255, 102, 0.03);
+  transition: box-shadow 0.3s ease;
 }
 
 .db-editor-floating-bar {
@@ -409,6 +619,7 @@ const onSelectCoord = (coord) => {
   line-height: 36px;
   padding: 0 16px;
   justify-content: center;
+  backdrop-filter: blur(6px);
 }
 
 .spec-tag {
@@ -422,7 +633,6 @@ const onSelectCoord = (coord) => {
   letter-spacing: 0.5px;
 }
 
-/* 底部 Footer 区域 */
 .stage-footer {
   width: 100%;
   display: flex;
@@ -430,7 +640,7 @@ const onSelectCoord = (coord) => {
   align-items: center;
   flex-shrink: 0;
   padding-top: 12px;
-  border-top: 1px solid #14141a;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .copyright-text {

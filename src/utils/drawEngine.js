@@ -13,7 +13,6 @@ export function setPixel(buffer, x, y, color) {
   }
 }
 
-// 快速绘制水平扫描线（填充矩形与实心圆基础）
 function drawFastHLine(buffer, x, y, w, color) {
   if (y < 0 || y >= SCREEN_ROWS) return
   const startX = Math.max(0, x)
@@ -60,7 +59,6 @@ export function drawRect(buffer, x, y, w, h, color, filled = false) {
   }
 }
 
-// 基于 Adafruit_GFX 标准算法的空心圆与实心圆
 export function drawCircle(buffer, xc, yc, r, color, filled = false) {
   r = Math.round(r)
   xc = Math.round(xc)
@@ -73,10 +71,8 @@ export function drawCircle(buffer, xc, yc, r, color, filled = false) {
   }
 
   if (filled) {
-    // 1. 实心圆：中心线
     drawFastHLine(buffer, xc - r, yc, 2 * r + 1, color)
 
-    // 2. 逐行扫描辅助计算
     let f = 1 - r
     let ddF_x = 1
     let ddF_y = -2 * r
@@ -99,7 +95,6 @@ export function drawCircle(buffer, xc, yc, r, color, filled = false) {
       drawFastHLine(buffer, xc - y, yc - x, 2 * y + 1, color)
     }
   } else {
-    // 空心圆
     let f = 1 - r
     let ddF_x = 1
     let ddF_y = -2 * r
@@ -200,18 +195,46 @@ export function renderTextItem(buffer, item) {
   }
 }
 
-export function renderPayloadToBuffer(payload) {
+/**
+ * 渲染完整 Payload 到 52x16 色彩缓冲区
+ * 硬件实机渲染顺序：1. Image (最底层) -> 2. Text (中层) -> 3. Draw (最顶层)
+ * @param {object} payload 标准协议对象
+ * @param {Array<Array<Array<string|null>>>} activeImageFrames 各个有效 image 项当前帧的二维像素矩阵
+ */
+export function renderPayloadToBuffer(payload, activeImageFrames = []) {
   const buffer = createEmptyBuffer()
   if (!payload) return buffer
 
-  // 1. 优先绘制 text 文本图层（硬件底层渲染）
+  // 1. 最底层：Image 图像层
+  if (Array.isArray(payload.image)) {
+    payload.image.forEach((imgItem, idx) => {
+      const pos = Array.isArray(imgItem.position) ? imgItem.position : [0, 0]
+      const [startX, startY] = pos
+      const frameMatrix = activeImageFrames[idx]
+
+      if (Array.isArray(frameMatrix)) {
+        for (let r = 0; r < frameMatrix.length; r++) {
+          const rowPixels = frameMatrix[r]
+          if (!Array.isArray(rowPixels)) continue
+          for (let c = 0; c < rowPixels.length; c++) {
+            const hexColor = rowPixels[c]
+            if (hexColor) {
+              setPixel(buffer, startX + c, startY + r, hexColor)
+            }
+          }
+        }
+      }
+    })
+  }
+
+  // 2. 中间层：Text 文本图层
   if (Array.isArray(payload.text)) {
     for (const textItem of payload.text) {
       renderTextItem(buffer, textItem)
     }
   }
 
-  // 2. 后绘制 draw 几何绘图指令（覆盖在文字上方）
+  // 3. 最顶层：Draw 几何绘图指令
   if (Array.isArray(payload.draw)) {
     for (const cmd of payload.draw) {
       if (cmd.dp) {
@@ -262,23 +285,14 @@ export function renderPayloadToBuffer(payload) {
   return buffer
 }
 
-
-/**
- * 将 52x16 像素色彩缓冲矩阵导出为纯净 PNG
- * @param {Array<Array<string|null>>} buffer 52x16 像素色彩矩阵
- * @param {number} scale 放大倍率（1 = 52x16 原始点阵，16 = 832x256 高清纹理）
- * @returns {string} PNG DataURL
- */
 export function exportBufferToPng(buffer, scale = 16) {
   const canvas = document.createElement('canvas')
   canvas.width = SCREEN_COLS * scale
   canvas.height = SCREEN_ROWS * scale
   const ctx = canvas.getContext('2d')
 
-  // 关闭图像平滑，保证严格像素级硬边
   ctx.imageSmoothingEnabled = false
 
-  // 纯黑底色打底
   ctx.fillStyle = '#000000'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
 

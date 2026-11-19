@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+.dockerignore
+deploy.sh
+docker-compose.yml
+Dockerfile
+nginx.conf

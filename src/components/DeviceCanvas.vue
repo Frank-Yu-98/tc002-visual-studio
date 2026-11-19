@@ -210,7 +210,10 @@ const handleMouseLeave = () => {
 
 const handleClick = (e) => {
   const cell = getCellFromEvent(e)
-  if (cell && store.editingDbIndex === null) {
+  if (!cell) return
+  if (store.pickTarget !== null) {
+    emit('select-coord', cell)
+  } else if (store.editingDbIndex === null) {
     emit('select-coord', cell)
   }
 }
