@@ -30,9 +30,10 @@
       </div>
       <div class="editor-body">
         <codemirror
-          v-model="editorCode"
+          :model-value="initialCode"
           :style="{ height: '100%', width: '100%', fontSize: '15px' }"
           :extensions="extensions"
+          @ready="handleEditorReady"
           @change="handleEditorChange"
         />
       </div>
@@ -291,8 +292,9 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, shallowRef } from 'vue'
 import { Codemirror } from 'vue-codemirror'
+import { EditorState } from '@codemirror/state'
 import { json } from '@codemirror/lang-json'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -308,7 +310,7 @@ import {
   List,
   Refresh
 } from '@element-plus/icons-vue'
-import { useDeviceStore, stringifyVisualCompact } from '../stores/deviceStore.js'
+import { useDeviceStore } from '../stores/deviceStore.js'
 import {
   pushCustomApp,
   switchCustomApp,
@@ -321,15 +323,76 @@ import {
 } from '../utils/ulanziApi.js'
 
 const store = useDeviceStore()
-const extensions = [json(), oneDark]
 
-const editorCode = ref(store.visualJsonString)
+const initialCode = store.visualJsonString
+const cmView = shallowRef(null)
+
 const isPushing = ref(false)
 const isSwitching = ref(false)
-let isInternalChange = false
+let isApplyingExternal = false
+let isSyncingFromEditor = false
 let lastKeyTriggerTime = 0
 let brightnessTimer = null
 let asciiWarnTimer = null
+
+// CodeMirror 6 原生事务过滤器：实时拦截并剔除中文及非 ASCII 字符，同时保持光标位置准确
+const asciiOnlyFilter = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || isApplyingExternal) return tr
+
+  let hasBlockedChar = false
+  const filteredChanges = []
+
+  tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
+    const rawText = inserted.toString()
+    const cleanText = rawText.replace(/[^\x20-\x7E\r\n\t]/g, '')
+    if (cleanText !== rawText) {
+      hasBlockedChar = true
+    }
+    filteredChanges.push({ from: fromA, to: toA, insert: cleanText })
+  })
+
+  if (!hasBlockedChar) return tr
+
+  clearTimeout(asciiWarnTimer)
+  asciiWarnTimer = setTimeout(() => {
+    ElMessage.warning('TC002 固件仅支持 ASCII 可见字符 (0x20-0x7E)，已自动拦截中文或非法字符')
+  }, 300)
+
+  const changeSet = tr.startState.changes(filteredChanges)
+  const mappedSelection = tr.selection
+    ? tr.selection.map(changeSet, 1)
+    : { anchor: changeSet.mapPos(tr.startState.selection.main.head, 1) }
+
+  return {
+    changes: changeSet,
+    selection: mappedSelection,
+    scrollIntoView: tr.scrollIntoView
+  }
+})
+
+const extensions = [json(), oneDark, asciiOnlyFilter]
+
+const handleEditorReady = (payload) => {
+  cmView.value = payload.view
+}
+
+// 仅在外部面板修改、清空或格式化时，主动覆写 CodeMirror 文档
+const replaceEditorContent = (newText) => {
+  const view = cmView.value
+  if (!view) return
+  const currentDoc = view.state.doc.toString()
+  if (currentDoc === newText) return
+
+  isApplyingExternal = true
+  view.dispatch({
+    changes: {
+      from: 0,
+      to: currentDoc.length,
+      insert: newText
+    }
+  })
+  isApplyingExternal = false
+}
 
 // Custom App 列表状态 (设备在线拉取优先 + 本地推送历史自动兜底)
 const APP_HISTORY_KEY = 'ulanzi_app_name_history'
@@ -375,10 +438,8 @@ const loadCustomAppList = async () => {
     const res = await fetchCustomAppList(store.deviceIp)
     deviceAppList.value = res.apps
     appListSource.value = 'device'
-    // 同步合并到本地历史
     res.apps.forEach((n) => recordAppHistory(n, false))
   } catch {
-    // 若固件未开放 GET 跨域响应头或设备离线，无感降级为本地历史记录
     appListSource.value = 'local'
   } finally {
     isLoadingAppList.value = false
@@ -484,53 +545,22 @@ const validateTopic = () => {
 watch(
   () => store.visualJsonString,
   (newVal) => {
-    if (editorCode.value !== newVal) {
-      isInternalChange = true
-      editorCode.value = newVal
-      setTimeout(() => {
-        isInternalChange = false
-      }, 50)
-    }
+    if (isSyncingFromEditor) return
+    replaceEditorContent(newVal)
   }
 )
 
-const checkEditorAsciiCompliance = (jsonStr) => {
-  if (jsonStr.includes('[已折叠 ')) return
-  try {
-    const obj = JSON.parse(jsonStr)
-    let hasInvalidChar = false
-
-    if (Array.isArray(obj.text)) {
-      for (const item of obj.text) {
-        if (typeof item?.content === 'string' && /[^\x20-\x7E]/.test(item.content)) {
-          hasInvalidChar = true
-          break
-        }
-      }
-    }
-
-    if (!hasInvalidChar && Array.isArray(obj.draw)) {
-      for (const item of obj.draw) {
-        if (Array.isArray(item?.dt) && typeof item.dt[2] === 'string' && /[^\x20-\x7E]/.test(item.dt[2])) {
-          hasInvalidChar = true
-          break
-        }
-      }
-    }
-
-    if (hasInvalidChar) {
-      clearTimeout(asciiWarnTimer)
-      asciiWarnTimer = setTimeout(() => {
-        ElMessage.warning('TC002 固件仅支持 ASCII 可见字符 (0x20-0x7E)，中文或特殊符号已自动过滤')
-      }, 600)
-    }
-  } catch {}
-}
-
 const handleEditorChange = (val) => {
-  if (isInternalChange) return
-  checkEditorAsciiCompliance(val)
-  store.updateFromJson(val)
+  if (isApplyingExternal) return
+
+  isSyncingFromEditor = true
+  try {
+    store.updateFromJson(val)
+  } finally {
+    Promise.resolve().then(() => {
+      isSyncingFromEditor = false
+    })
+  }
 }
 
 const handleClearAll = () => {
@@ -549,6 +579,7 @@ const handleClearAll = () => {
     }
   ).then(() => {
     store.clearAllLayers()
+    replaceEditorContent(store.visualJsonString)
     ElMessage.success('已清空画布')
   }).catch(() => {})
 }
@@ -586,14 +617,13 @@ const handleExportJson = () => {
 
 const handleFormat = () => {
   try {
-    const obj = JSON.parse(editorCode.value)
+    const currentText = cmView.value ? cmView.value.state.doc.toString() : store.visualJsonString
+    const obj = JSON.parse(currentText)
+    isSyncingFromEditor = true
     store.updateFromJson(JSON.stringify(obj))
-    isInternalChange = true
-    editorCode.value = store.visualJsonString
-    setTimeout(() => {
-      isInternalChange = false
-    }, 50)
-    ElMessage.success('格式化完成（已自动清洗非 ASCII 字符）')
+    isSyncingFromEditor = false
+    replaceEditorContent(store.visualJsonString)
+    ElMessage.success('格式化完成')
   } catch {
     ElMessage.error('JSON 语法错误，无法格式化')
   }
