@@ -23,8 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 
-.dockerignore
 deploy.sh
 docker-compose.yml
-Dockerfile
 nginx.conf

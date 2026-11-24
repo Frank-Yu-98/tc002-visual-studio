@@ -118,7 +118,7 @@
             </a>
             <span class="link-divider">/</span>
             <a
-              href="https://github.com/yqs9807/tc002-visual-studio"
+              href="https://github.com/Frank-Yu-98/tc002-visual-studio"
               target="_blank"
               rel="noopener noreferrer"
               class="footer-link-item"
