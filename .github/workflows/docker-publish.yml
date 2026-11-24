@@ -2,9 +2,6 @@ name: Build and Push Docker Image
 
 on:
   push:
-    branches:
-      - main
-      - master
     paths-ignore:
       - '**.md'          # 忽略所有 Markdown 文档（如 README.md）
       - '.gitignore'     # 忽略 Git 忽略规则
@@ -49,9 +46,8 @@ jobs:
         with:
           images: ${{ secrets.DOCKERHUB_USERNAME }}/tc002-visual-studio
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}}
-            type=sha,prefix=sha-
+            type=semver,pattern=v{{version}}
+            type=raw,value=latest,enable={{startsWith(github.ref, 'refs/tags/v')}}
 
       - name: Build and push multi-arch Nginx image
         uses: docker/build-push-action@v6
