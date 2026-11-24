@@ -1,16 +1,6 @@
-# 第一阶段：前端构建
-FROM node:20-alpine AS builder
-WORKDIR /app
-
-COPY package.json package-lock.json* ./
-RUN npm ci || npm install
-
-COPY . .
-RUN npm run build
-
-# 第二阶段：Nginx 静态托管
 FROM nginx:alpine
 
+# 写入精简的 SPA 路由与静态缓存配置
 RUN printf 'server {\n\
     listen 80;\n\
     server_name _;\n\
@@ -27,7 +17,8 @@ RUN printf 'server {\n\
     }\n\
 }\n' > /etc/nginx/conf.d/default.conf
 
-COPY --from=builder /app/dist /usr/share/nginx/html
+# 直接复制宿主机编译好的静态产物
+COPY dist /usr/share/nginx/html
 
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
