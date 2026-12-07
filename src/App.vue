@@ -15,7 +15,7 @@
             <span class="brand-title">Ulanzi TC002</span>
             <span class="brand-sub">Pixel Console</span>
           </div>
-          
+
           <div class="header-right-tools">
             <el-button size="small" plain :icon="Compass" @click="startTour">
               使用引导
@@ -204,7 +204,6 @@ const currentCoord = ref(null)
 const selectedCoord = ref(null)
 const quickPalette = ['#FFFFFF', '#FF0055', '#FF9900', '#00FF66', '#00F2FF', '#000000']
 
-// 漫游引导状态与精确定位函数
 const TOUR_STORAGE_KEY = 'ulanzi_tc002_tour_done'
 const tourOpen = ref(false)
 const tourStep1Ref = ref(null)
@@ -245,7 +244,6 @@ const hasScrollingText = computed(() => {
   return store.textItems.some((item) => item.visible && typeof item.speed === 'number' && item.speed > 0)
 })
 
-// 文本内容、速度或视口变动时重置滚动首帧位置（与实机同名更新重置滚动一致）
 watch(
   () =>
     store.textItems.map((t) => `${t.id}:${t.visible}:${t.content}:${t.speed}:${t.rect?.w}:${t.fontSize}:${t.charSpacing}`),
@@ -256,7 +254,7 @@ watch(
 
 const tickAnimation = (timestamp) => {
   if (!lastTimestamp) lastTimestamp = timestamp
-  const dt = timestamp - lastTimestamp
+  const dt = Math.min(200, Math.max(0, timestamp - lastTimestamp))
   lastTimestamp = timestamp
 
   if (hasScrollingText.value) {
@@ -266,7 +264,9 @@ const tickAnimation = (timestamp) => {
   }
 
   for (const item of store.imageItems) {
-    if (!item.visible || !item.isGif || !Array.isArray(item.frames) || item.frames.length <= 1) {
+    const frameList = Array.isArray(item.frames) ? item.frames : []
+    const isAnimatedGif = Boolean(item.isGif) || frameList.length > 1
+    if (!item.visible || !isAnimatedGif || frameList.length <= 1) {
       continue
     }
 
@@ -277,12 +277,13 @@ const tickAnimation = (timestamp) => {
     }
 
     gifAccumulatedTime[id] += dt
-    const currentFrame = item.frames[gifFrameIndices[id]]
-    const frameDelay = currentFrame?.delay || 100
+    const currentFrame = frameList[gifFrameIndices[id]]
+    const rawDelay = Number(currentFrame?.delay)
+    const frameDelay = rawDelay > 0 ? Math.max(30, rawDelay) : 150
 
     if (gifAccumulatedTime[id] >= frameDelay) {
       gifAccumulatedTime[id] %= frameDelay
-      gifFrameIndices[id] = (gifFrameIndices[id] + 1) % item.frames.length
+      gifFrameIndices[id] = (gifFrameIndices[id] + 1) % frameList.length
     }
   }
 
@@ -446,7 +447,7 @@ const onSelectCoord = (coord) => {
 }
 </script>
 
-<!-- 全局暗黑细滚动条样式 -->
+<!-- 全局暗黑细滚动条与 Tooltip 高对比度样式 -->
 <style>
 * {
   scrollbar-width: thin;
@@ -474,6 +475,27 @@ const onSelectCoord = (coord) => {
 
 ::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+.el-popper.is-dark {
+  background: #14161f !important;
+  color: #f1f5f9 !important;
+  border: 1px solid #333952 !important;
+}
+
+.el-popper.is-dark .el-popper__arrow::before {
+  background: #14161f !important;
+  border: 1px solid #333952 !important;
+}
+
+.fw-tooltip-ok {
+  color: #86efac !important;
+  font-weight: 600;
+}
+
+.fw-tooltip-warn {
+  color: #fde047 !important;
+  font-weight: 500;
 }
 
 .el-tour__content {

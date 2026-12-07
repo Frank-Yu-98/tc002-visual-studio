@@ -3,7 +3,6 @@ import mqtt from 'mqtt'
 let mqttClient = null
 let activePrefix = ''
 
-// 从自定义 Topic (例如 ulanzi_a728/custom/debugApp) 提取设备前缀 ulanzi_a728
 export function extractMqttPrefix(topic) {
   if (!topic || typeof topic !== 'string') return ''
   const parts = topic.trim().split('/').filter(Boolean)
@@ -13,7 +12,6 @@ export function extractMqttPrefix(topic) {
   return prefix
 }
 
-// 统一封装免预检、抗跨域拦截的嵌入式 HTTP 请求
 async function sendDeviceRequest(url, options = {}, timeoutMs = 5000) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -36,7 +34,6 @@ async function sendDeviceRequest(url, options = {}, timeoutMs = 5000) {
   }
 }
 
-// 1. 推送自定义 App 画面 (POST /api/custom?name=xxx)
 export async function pushCustomApp(ip, appName, payload) {
   const url = `http://${ip}/api/custom?name=${encodeURIComponent(appName)}`
   return await sendDeviceRequest(url, {
@@ -48,7 +45,6 @@ export async function pushCustomApp(ip, appName, payload) {
   })
 }
 
-// 2. 切换到指定的自定义 App (POST /api/switchDiyApp?name=xxx)
 export async function switchCustomApp(ip, appName) {
   const url = `http://${ip}/api/switchDiyApp?name=${encodeURIComponent(appName)}`
   return await sendDeviceRequest(url, {
@@ -56,7 +52,6 @@ export async function switchCustomApp(ip, appName) {
   })
 }
 
-// 3. 调节屏幕亮度 (POST /setConfig)
 export async function setBrightness(ip, value) {
   const url = `http://${ip}/setConfig`
   const val = Math.max(5, Math.min(100, Math.round(value)))
@@ -82,7 +77,6 @@ export async function setBrightness(ip, value) {
   })
 }
 
-// 4. 模拟按键与旋钮事件 (POST /keyEvent)
 export async function sendKeyEvent(ip, key, event) {
   const url = `http://${ip}/keyEvent`
   const payload = {
@@ -100,15 +94,15 @@ export async function sendKeyEvent(ip, key, event) {
   })
 }
 
-// 通用同源代理读取辅助函数（Docker Nginx 与 Vite 开发服务器均走同源 /device-proxy/，彻底规避 CORS 拦截）
 async function fetchDeviceJsonViaProxy(ip, apiPath, timeoutMs = 3000) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
 
-  // 仅在 http/https 站点下启用同源代理，file:// 静态打开时回退直连
   const useProxy = window.location.protocol === 'http:' || window.location.protocol === 'https:'
+  const basePrefix = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '')
+  const proxyPrefix = `${basePrefix}/device-proxy`
   const targetUrl = useProxy
-    ? `/device-proxy/${ip}/${apiPath}`
+    ? `${proxyPrefix}/${ip}/${apiPath}`
     : `http://${ip}/${apiPath}`
 
   try {
@@ -134,7 +128,6 @@ async function fetchDeviceJsonViaProxy(ip, apiPath, timeoutMs = 3000) {
   }
 }
 
-// 5. 获取设备基础信息 (GET /getBase) 用于判断 appVer 是否为 2.0.0+
 export async function fetchDeviceBase(ip, timeoutMs = 3000) {
   const data = await fetchDeviceJsonViaProxy(ip, `getBase?_t=${Date.now()}`, timeoutMs)
   return {
@@ -143,7 +136,6 @@ export async function fetchDeviceBase(ip, timeoutMs = 3000) {
   }
 }
 
-// 6. MQTT 基础连接、状态订阅与发布
 export function subscribeDeviceTopics(prefix) {
   if (!mqttClient || !mqttClient.connected || !prefix) return
   if (activePrefix && activePrefix !== prefix) {
@@ -217,10 +209,8 @@ export function disconnectMqtt() {
   }
 }
 
-// 7. 获取设备上已创建的 Custom App 列表 (GET /api/customList)
 export async function fetchCustomAppList(ip, timeoutMs = 3000) {
-  // 与 fetchDeviceBase 一样走同源代理：设备不带 CORS 头，浏览器直连会被拦截
-  const data = await fetchDeviceJsonViaProxy(ip, 'api/customList', timeoutMs)
+  const data = await fetchDeviceJsonViaProxy(ip, `api/customList?_t=${Date.now()}`, timeoutMs)
   return {
     success: true,
     apps: Array.isArray(data?.apps) ? data.apps : [],

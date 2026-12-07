@@ -25,4 +25,3 @@ dist-ssr
 
 deploy.sh
 docker-compose.yml
-nginx.conf
