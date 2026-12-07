@@ -11,9 +11,10 @@ const STORAGE_KEYS = {
   SNAPSHOTS: 'ulanzi_snapshots'
 }
 
-function sanitizeAsciiText(str) {
+// 2.0.0+ 允许 ASCII 可见字符 (0x20-0x7E) 及新增的温度单位字形 ℃ (U+2103)、℉ (U+2109)
+export function sanitizeAllowedText(str) {
   if (typeof str !== 'string') return ''
-  return str.replace(/[^\x20-\x7E]/g, '')
+  return str.replace(/[^\x20-\x7E\u2103\u2109]/g, '')
 }
 
 function loadFromStorage(key, defaultValue) {
@@ -49,6 +50,136 @@ function toUint24Color(val) {
   return 0
 }
 
+function clampInt32(val, fallback = 0) {
+  if (typeof val === 'number' && Number.isInteger(val) && val >= -2147483648 && val <= 2147483647) {
+    return val
+  }
+  return fallback
+}
+
+// 统一将新版 2.0.0+ 或旧版 1.x 文本对象归一化为内部标准编辑结构
+function normalizeTextItem(t, fallbackId) {
+  let fontSize = 'big'
+  if (t.fontSize === 'small' || t.fontSize === 'big') {
+    fontSize = t.fontSize
+  } else if (t.fontHeight === 5) {
+    fontSize = 'small'
+  } else if (t.fontHeight === 10) {
+    fontSize = 'big'
+  }
+
+  const rawSpacing = typeof t.charSpacing === 'number' ? t.charSpacing : 1
+  const charSpacing = Math.max(0, Math.min(10, Math.round(rawSpacing)))
+  const rawSpeed = clampInt32(t.speed, 0)
+  const speed = rawSpeed > 0 ? rawSpeed : 0
+
+  let rect = { x: 0, y: 0, w: 52, h: 16 }
+  let horizontalMode = 'align'
+  let horizontalAlign = 'left'
+  let horizontalOffset = 0
+  let verticalMode = 'align'
+  let verticalAlign = 'top'
+  let verticalOffset = 0
+
+  if ('display' in t) {
+    const disp = t.display && typeof t.display === 'object' && !Array.isArray(t.display) ? t.display : {}
+    const r = disp.rect && typeof disp.rect === 'object' && !Array.isArray(disp.rect) ? disp.rect : {}
+
+    const rx = clampInt32(r.x, 0)
+    const ry = clampInt32(r.y, 0)
+    const rw = clampInt32(r.w, 52)
+    const rh = clampInt32(r.h, 16)
+    rect = {
+      x: rx,
+      y: ry,
+      w: rw > 0 ? rw : 52,
+      h: rh > 0 ? rh : 16
+    }
+
+    if (typeof disp.horizontal === 'number' && Number.isInteger(disp.horizontal)) {
+      horizontalMode = 'offset'
+      horizontalOffset = clampInt32(disp.horizontal, 0)
+    } else if (['left', 'center', 'right'].includes(disp.horizontal)) {
+      horizontalMode = 'align'
+      horizontalAlign = disp.horizontal
+    }
+
+    if (typeof disp.vertical === 'number' && Number.isInteger(disp.vertical)) {
+      verticalMode = 'offset'
+      verticalOffset = clampInt32(disp.vertical, 0)
+    } else if (['top', 'middle', 'bottom'].includes(disp.vertical)) {
+      verticalMode = 'align'
+      verticalAlign = disp.vertical
+    }
+  } else {
+    if (Array.isArray(t.rect) && t.rect.length === 4) {
+      const [rx, ry, rw, rh] = t.rect
+      rect = {
+        x: clampInt32(rx, 0),
+        y: clampInt32(ry, 0),
+        w: clampInt32(rw, 52) > 0 ? clampInt32(rw, 52) : 52,
+        h: clampInt32(rh, 16) > 0 ? clampInt32(rh, 16) : 16
+      }
+    } else if (t.rect && typeof t.rect === 'object') {
+      rect = {
+        x: clampInt32(t.rect.x, 0),
+        y: clampInt32(t.rect.y, 0),
+        w: clampInt32(t.rect.w, 52) > 0 ? clampInt32(t.rect.w, 52) : 52,
+        h: clampInt32(t.rect.h, 16) > 0 ? clampInt32(t.rect.h, 16) : 16
+      }
+    }
+
+    if (t.positionMode === 'align') {
+      horizontalMode = 'align'
+      horizontalAlign = ['left', 'center', 'right'].includes(t.align || t.horizontalAlign) ? (t.align || t.horizontalAlign) : 'left'
+      verticalMode = 'align'
+      verticalAlign = ['top', 'middle', 'bottom'].includes(t.valign || t.verticalAlign) ? (t.valign || t.verticalAlign) : 'top'
+    } else if (t.horizontalMode || t.verticalMode) {
+      horizontalMode = t.horizontalMode === 'offset' ? 'offset' : 'align'
+      horizontalAlign = ['left', 'center', 'right'].includes(t.horizontalAlign) ? t.horizontalAlign : 'left'
+      horizontalOffset = clampInt32(t.horizontalOffset, 0)
+      verticalMode = t.verticalMode === 'offset' ? 'offset' : 'align'
+      verticalAlign = ['top', 'middle', 'bottom'].includes(t.verticalAlign) ? t.verticalAlign : 'top'
+      verticalOffset = clampInt32(t.verticalOffset, 0)
+    } else {
+      const rawX = typeof t.x === 'number' ? t.x : -1000
+      const rawY = typeof t.y === 'number' ? t.y : -1000
+      if (rawX <= -999) {
+        horizontalMode = 'align'
+        horizontalAlign = ['left', 'center', 'right'].includes(t.align) ? t.align : 'left'
+      } else {
+        horizontalMode = 'offset'
+        horizontalOffset = clampInt32(rawX, 0)
+      }
+
+      if (rawY <= -999) {
+        verticalMode = 'align'
+        verticalAlign = ['top', 'middle', 'bottom'].includes(t.valign) ? t.valign : 'top'
+      } else {
+        verticalMode = 'offset'
+        verticalOffset = clampInt32(rawY, 0)
+      }
+    }
+  }
+
+  return {
+    id: t.id ?? fallbackId,
+    visible: t.visible !== undefined ? Boolean(t.visible) : true,
+    content: sanitizeAllowedText(t.content || ''),
+    fontSize,
+    color: t.color || '#FFFFFF',
+    charSpacing,
+    speed,
+    rect,
+    horizontalMode,
+    horizontalAlign,
+    horizontalOffset,
+    verticalMode,
+    verticalAlign,
+    verticalOffset
+  }
+}
+
 export function stringifyCompact(obj, indent = 2) {
   const jsonStr = JSON.stringify(obj, null, indent)
   if (!jsonStr) return ''
@@ -66,7 +197,7 @@ export function stringifyCompact(obj, indent = 2) {
 export function stringifyVisualCompact(obj, indent = 2) {
   const compactStr = stringifyCompact(obj, indent)
 
-  let result = compactStr.replace(/"data:image\/(png|gif);base64,([^"]{80,})"/g, (match, ext, b64) => {
+  let result = compactStr.replace(/"data:image\/(png|gif|jpeg|jpg);base64,([^"]{80,})"/g, (match, ext, b64) => {
     const sizeKb = (match.length / 1024).toFixed(1)
     const previewHead = b64.slice(0, 24)
     return `"data:image/${ext};base64,${previewHead}... [已折叠 ${sizeKb} KB，复制/导出/下发自动还原完整数据]"`
@@ -94,6 +225,7 @@ export const useDeviceStore = defineStore('device', () => {
   const deviceIp = ref(savedSettings.deviceIp ?? '192.168.1.100')
   const appName = ref(savedSettings.appName ?? 'debugApp')
   const transportMode = ref(savedSettings.transportMode ?? 'http')
+  const duration = ref(typeof savedSettings.duration === 'number' ? savedSettings.duration : 0)
 
   const brightness = ref(savedSettings.brightness ?? 60)
   const brightnessLevel = ref(savedSettings.brightnessLevel ?? 'mid')
@@ -106,6 +238,45 @@ export const useDeviceStore = defineStore('device', () => {
   const mqttPassword = ref(savedSettings.mqttPassword ?? '')
   const mqttTopic = ref(savedSettings.mqttTopic ?? 'ulanzi_xxxx/custom/debugApp')
   const mqttStatus = ref('disconnected')
+
+  // 设备在线信息（固件版本 & 实时电量）
+  const deviceAppVer = ref('')
+  const deviceMcuVer = ref('')
+  const deviceMac = ref('')
+  const deviceBattery = ref(null) // 0-100 整数，null 表示尚未获取到
+
+  // 判断固件是否为 1.x 旧版本（低于 2.0.0）
+  const isLegacyFirmware = computed(() => {
+    if (!deviceAppVer.value) return false
+    const match = String(deviceAppVer.value).trim().match(/^v?(\d+)\.(\d+)/i)
+    if (!match) return false
+    const major = parseInt(match[1], 10)
+    return !isNaN(major) && major < 2
+  })
+
+  const updateDeviceBaseInfo = (base) => {
+    if (!base || typeof base !== 'object') return
+    if (base.appVer) deviceAppVer.value = String(base.appVer).trim()
+    if (base.mcuVer) deviceMcuVer.value = String(base.mcuVer).trim()
+    if (base.mac) deviceMac.value = String(base.mac).trim()
+    // 兼容部分固件在 getBase 中附带电量字段
+    updateDeviceStateInfo(base)
+  }
+
+const updateDeviceStateInfo = (stateObj) => {
+    if (!stateObj || typeof stateObj !== 'object') return
+
+    // 同步电量 (0-100)
+    if (typeof stateObj.battery === 'number' && !isNaN(stateObj.battery)) {
+      deviceBattery.value = Math.max(0, Math.min(100, Math.round(stateObj.battery)))
+    }
+
+    // 同步设备当前屏幕亮度到滑块 (5-100)
+    if (typeof stateObj.brightness === 'number' && !isNaN(stateObj.brightness)) {
+      const clampedBri = Math.max(5, Math.min(100, Math.round(stateObj.brightness)))
+      brightness.value = clampedBri
+    }
+  }
 
   const pickTarget = ref(null)
   const hoveredItem = ref(null)
@@ -149,18 +320,25 @@ export const useDeviceStore = defineStore('device', () => {
       id: 1,
       visible: true,
       content: 'HELLO',
-      fontHeight: 10,
-      charSpacing: 1,
-      x: 0,
-      y: 0,
+      fontSize: 'big',
       color: '#FFFFFF',
-      align: 'left',
-      valign: 'top',
-      rect: [0, 0, 52, 16],
-      positionMode: 'coord'
+      charSpacing: 1,
+      speed: 0,
+      rect: { x: 0, y: 0, w: 52, h: 16 },
+      horizontalMode: 'align',
+      horizontalAlign: 'left',
+      horizontalOffset: 0,
+      verticalMode: 'align',
+      verticalAlign: 'top',
+      verticalOffset: 0
     }
   ]
-  const textItems = ref(loadFromStorage(STORAGE_KEYS.TEXT_ITEMS, defaultTextItems))
+  const rawStoredTexts = loadFromStorage(STORAGE_KEYS.TEXT_ITEMS, defaultTextItems)
+  const textItems = ref(
+    Array.isArray(rawStoredTexts)
+      ? rawStoredTexts.map((t, idx) => normalizeTextItem(t, Date.now() + idx))
+      : defaultTextItems
+  )
 
   const defaultDrawItems = [
     {
@@ -178,6 +356,7 @@ export const useDeviceStore = defineStore('device', () => {
       deviceIp,
       appName,
       transportMode,
+      duration,
       brightness,
       brightnessLevel,
       brightnessLevels,
@@ -191,6 +370,7 @@ export const useDeviceStore = defineStore('device', () => {
         deviceIp: deviceIp.value,
         appName: appName.value,
         transportMode: transportMode.value,
+        duration: duration.value,
         brightness: brightness.value,
         brightnessLevel: brightnessLevel.value,
         brightnessLevels: brightnessLevels.value,
@@ -242,29 +422,49 @@ export const useDeviceStore = defineStore('device', () => {
     }
   })
 
+  // 生成符合 TC002 2.0.0+ 协议的标准 Payload
   const payloadObject = computed(() => {
     const payload = {}
+
+    const validDuration = clampInt32(duration.value, 0)
+    if (validDuration > 0) {
+      payload.duration = validDuration
+    }
 
     const activeTexts = textItems.value
       .filter((item) => item.visible)
       .map((item) => {
+        const r = item.rect || { x: 0, y: 0, w: 52, h: 16 }
+        const displayObj = {
+          rect: {
+            x: clampInt32(r.x, 0),
+            y: clampInt32(r.y, 0),
+            w: clampInt32(r.w, 52) > 0 ? clampInt32(r.w, 52) : 52,
+            h: clampInt32(r.h, 16) > 0 ? clampInt32(r.h, 16) : 16
+          },
+          horizontal:
+            item.horizontalMode === 'offset'
+              ? clampInt32(item.horizontalOffset, 0)
+              : (item.horizontalAlign || 'left'),
+          vertical:
+            item.verticalMode === 'offset'
+              ? clampInt32(item.verticalOffset, 0)
+              : (item.verticalAlign || 'top')
+        }
+
         const textObj = {
           content: item.content,
-          fontHeight: item.fontHeight,
-          color: item.color,
-          rect: item.rect || [0, 0, 52, 16],
+          fontSize: item.fontSize === 'small' ? 'small' : 'big',
+          color: item.color || '#FFFFFF',
+          display: displayObj,
           charSpacing: item.charSpacing !== undefined ? item.charSpacing : 1
         }
 
-        if (item.positionMode === 'coord') {
-          textObj.x = item.x
-          textObj.y = item.y
-        } else {
-          textObj.x = -1000
-          textObj.y = -1000
-          textObj.align = item.align
-          textObj.valign = item.valign
+        const validSpeed = clampInt32(item.speed, 0)
+        if (validSpeed > 0) {
+          textObj.speed = validSpeed
         }
+
         return textObj
       })
 
@@ -303,17 +503,16 @@ export const useDeviceStore = defineStore('device', () => {
     return stringifyVisualCompact(payloadObject.value, 2)
   })
 
-  // 计算实际下发给设备的紧凑 JSON 字节大小 (用于 60KB 红线预警)
   const payloadByteSize = computed(() => {
     const minified = JSON.stringify(payloadObject.value)
     return new Blob([minified]).size
   })
 
-  // 一键清空所有图层
   const clearAllLayers = () => {
     editingDbIndex.value = null
     pickTarget.value = null
     hoveredItem.value = null
+    duration.value = 0
     imageItems.value = []
     textItems.value = []
     drawItems.value = []
@@ -324,28 +523,17 @@ export const useDeviceStore = defineStore('device', () => {
 
     try {
       const obj = JSON.parse(newJsonStr)
-      if (Array.isArray(obj.text)) {
-        textItems.value = obj.text.map((t, idx) => {
-          const isAlign = (t.x !== undefined && t.x <= -999) || (t.y !== undefined && t.y <= -999)
-          const validFontHeight = t.fontHeight === 5 ? 5 : 10
-          const rawSpacing = typeof t.charSpacing === 'number' ? t.charSpacing : 1
-          const validSpacing = Math.max(0, Math.min(10, Math.round(rawSpacing)))
 
-          return {
-            id: textItems.value[idx]?.id ?? (Date.now() + idx),
-            visible: true,
-            content: sanitizeAsciiText(t.content || ''),
-            fontHeight: validFontHeight,
-            charSpacing: validSpacing,
-            x: isAlign ? 0 : (t.x || 0),
-            y: isAlign ? 0 : (t.y || 0),
-            color: t.color || '#FFFFFF',
-            align: t.align || 'left',
-            valign: t.valign || 'top',
-            rect: Array.isArray(t.rect) && t.rect.length === 4 ? t.rect : [0, 0, 52, 16],
-            positionMode: isAlign ? 'align' : 'coord'
-          }
-        })
+      if (typeof obj.duration === 'number' && Number.isInteger(obj.duration)) {
+        duration.value = obj.duration > 0 ? clampInt32(obj.duration, 0) : 0
+      } else if (obj.duration === undefined) {
+        duration.value = 0
+      }
+
+      if (Array.isArray(obj.text)) {
+        textItems.value = obj.text.map((t, idx) =>
+          normalizeTextItem(t, textItems.value[idx]?.id ?? (Date.now() + idx))
+        )
       } else if (obj.text === undefined) {
         textItems.value = []
       }
@@ -375,7 +563,11 @@ export const useDeviceStore = defineStore('device', () => {
             nextImages.push({
               id: Date.now() + 500 + idx,
               visible: true,
-              name: decoded.isGif ? `GIF 动图 #${idx + 1}` : `PNG 图像 #${idx + 1}`,
+              name: decoded.isGif
+                ? `GIF 动图 #${idx + 1}`
+                : decoded.mime === 'image/jpeg'
+                  ? `JPEG 图像 #${idx + 1}`
+                  : `PNG 图像 #${idx + 1}`,
               isGif: decoded.isGif,
               width: decoded.width,
               height: decoded.height,
@@ -392,7 +584,7 @@ export const useDeviceStore = defineStore('device', () => {
         imageItems.value = []
       }
 
-if (Array.isArray(obj.draw)) {
+      if (Array.isArray(obj.draw)) {
         drawItems.value = obj.draw.slice(0, 32).map((d, idx) => {
           const type = Object.keys(d)[0]
           const rawParams = Array.isArray(d[type]) ? [...d[type]] : []
@@ -400,7 +592,7 @@ if (Array.isArray(obj.draw)) {
           if (type === 'db' && Array.isArray(rawParams[4])) {
             rawParams[4] = rawParams[4].map(toUint24Color)
           } else if (type === 'dt' && typeof rawParams[2] === 'string') {
-            rawParams[2] = sanitizeAsciiText(rawParams[2])
+            rawParams[2] = sanitizeAllowedText(rawParams[2])
           }
 
           return {
@@ -442,15 +634,17 @@ if (Array.isArray(obj.draw)) {
       id: Date.now(),
       visible: true,
       content: 'NEW',
-      fontHeight: 10,
-      charSpacing: 1,
-      x: 0,
-      y: 0,
+      fontSize: 'big',
       color: '#FFFFFF',
-      align: 'left',
-      valign: 'top',
-      rect: [0, 0, 52, 16],
-      positionMode: 'coord'
+      charSpacing: 1,
+      speed: 0,
+      rect: { x: 0, y: 0, w: 52, h: 16 },
+      horizontalMode: 'align',
+      horizontalAlign: 'left',
+      horizontalOffset: 0,
+      verticalMode: 'align',
+      verticalAlign: 'top',
+      verticalOffset: 0
     })
   }
 
@@ -524,16 +718,130 @@ if (Array.isArray(obj.draw)) {
     }
   }
 
-  const saveSnapshot = (name) => {
+const saveSnapshot = (name) => {
+    const serializedImages = imageItems.value.map((item) => ({
+      id: item.id,
+      visible: item.visible,
+      name: item.name,
+      isGif: item.isGif,
+      width: item.width,
+      height: item.height,
+      frameCount: item.frameCount,
+      sizeKb: item.sizeKb,
+      position: Array.isArray(item.position) ? [...item.position] : [0, 0],
+      data: item.data
+    }))
+
     snapshots.value.push({
       id: Date.now(),
       name: name || `方案 ${snapshots.value.length + 1}`,
-      data: JSON.parse(JSON.stringify(payloadObject.value))
+      // 保留标准协议载荷（用于单文件下载直接下发硬件，及兼容展示）
+      data: JSON.parse(JSON.stringify(payloadObject.value)),
+      // 完整工作区状态（包含所有显示与隐藏图层及 duration）
+      workspace: {
+        duration: clampInt32(duration.value, 0),
+        textItems: JSON.parse(JSON.stringify(textItems.value)),
+        drawItems: JSON.parse(JSON.stringify(drawItems.value)),
+        imageItems: serializedImages
+      }
     })
   }
 
-  const loadSnapshot = (snapshot) => {
-    updateFromJson(JSON.stringify(snapshot.data))
+  const loadSnapshot = async (snapshot) => {
+    if (!snapshot) return
+
+    // 1. 新版快照：包含完整 workspace（含隐藏图层）
+    if (snapshot.workspace && typeof snapshot.workspace === 'object') {
+      const ws = snapshot.workspace
+      editingDbIndex.value = null
+      pickTarget.value = null
+      hoveredItem.value = null
+
+      duration.value = typeof ws.duration === 'number' ? clampInt32(ws.duration, 0) : 0
+
+      if (Array.isArray(ws.textItems)) {
+        textItems.value = ws.textItems.map((t, idx) =>
+          normalizeTextItem(t, Date.now() + idx)
+        )
+      } else {
+        textItems.value = []
+      }
+
+      if (Array.isArray(ws.drawItems)) {
+        drawItems.value = ws.drawItems.slice(0, 32).map((d, idx) => {
+          const rawParams = Array.isArray(d.params) ? [...d.params] : []
+          if (d.type === 'db' && Array.isArray(rawParams[4])) {
+            rawParams[4] = rawParams[4].map(toUint24Color)
+          } else if (d.type === 'dt' && typeof rawParams[2] === 'string') {
+            rawParams[2] = sanitizeAllowedText(rawParams[2])
+          }
+          return {
+            id: d.id ?? (Date.now() + 1000 + idx),
+            visible: d.visible !== undefined ? Boolean(d.visible) : true,
+            type: d.type,
+            params: rawParams
+          }
+        })
+      } else {
+        drawItems.value = []
+      }
+
+      if (Array.isArray(ws.imageItems)) {
+        const existingMap = new Map(imageItems.value.map((item) => [item.data, item]))
+        const nextImages = []
+
+        for (let idx = 0; idx < ws.imageItems.length; idx++) {
+          const imgObj = ws.imageItems[idx]
+          if (!imgObj.data) continue
+
+          const pos = Array.isArray(imgObj.position) ? [...imgObj.position] : [0, 0]
+          const visible = imgObj.visible !== undefined ? Boolean(imgObj.visible) : true
+          const cached = existingMap.get(imgObj.data)
+
+          if (cached && Array.isArray(cached.frames) && cached.frames.length > 0) {
+            nextImages.push({
+              ...cached,
+              name: imgObj.name || cached.name,
+              visible,
+              position: pos
+            })
+            continue
+          }
+
+          try {
+            const decoded = await decodeImageDataUrl(imgObj.data)
+            nextImages.push({
+              id: imgObj.id ?? (Date.now() + 500 + idx),
+              visible,
+              name:
+                imgObj.name ||
+                (decoded.isGif
+                  ? `GIF 动图 #${idx + 1}`
+                  : decoded.mime === 'image/jpeg'
+                    ? `JPEG 图像 #${idx + 1}`
+                    : `PNG 图像 #${idx + 1}`),
+              isGif: decoded.isGif,
+              width: decoded.width,
+              height: decoded.height,
+              frameCount: decoded.frameCount,
+              sizeKb: imgObj.sizeKb || (imgObj.data.length / 1024).toFixed(1),
+              position: pos,
+              data: imgObj.data,
+              frames: decoded.frames
+            })
+          } catch { }
+        }
+        imageItems.value = nextImages
+      } else {
+        imageItems.value = []
+      }
+      return
+    }
+
+    // 2. 兼容旧版快照或内置模板（仅有标准 payload data）
+    if (snapshot.data) {
+      await updateFromJson(JSON.stringify(snapshot.data))
+    }
   }
 
   const deleteSnapshot = (idx) => {
@@ -544,12 +852,20 @@ if (Array.isArray(obj.draw)) {
     deviceIp,
     appName,
     transportMode,
+    duration,
     brightness,
     mqttWsUrl,
     mqttUsername,
     mqttPassword,
     mqttTopic,
     mqttStatus,
+    deviceAppVer,
+    deviceMcuVer,
+    deviceMac,
+    deviceBattery,
+    isLegacyFirmware,
+    updateDeviceBaseInfo,
+    updateDeviceStateInfo,
     pickTarget,
     hoveredItem,
     editingDbIndex,

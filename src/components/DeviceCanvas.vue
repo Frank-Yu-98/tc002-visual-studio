@@ -50,7 +50,7 @@ const drawRoundedRect = (ctx, x, y, width, height, radius) => {
     ctx.arcTo(x + width, y, x + width, y + height, r)
     ctx.arcTo(x + width, y + height, x, y + height, r)
     ctx.arcTo(x, y + height, x, y, r)
-    ctx.arcTo(x, y + width, y, r)
+    ctx.arcTo(x, y, x + width, y, r)
     ctx.closePath()
   }
 }
@@ -69,13 +69,11 @@ const render = () => {
       const y = PADDING + r * (LED_SIZE + LED_GAP)
 
       const activeColor = props.pixelBuffer?.[r]?.[c]
-      // 判定是否点亮：非空且不是纯黑色 (#000000 / #000)
       const isLit = activeColor &&
         activeColor.toLowerCase() !== '#000000' &&
         activeColor.toLowerCase() !== '#000'
 
       if (isLit) {
-        // 激活点亮像素点
         ctx.fillStyle = activeColor
         drawRoundedRect(ctx, x, y, LED_SIZE, LED_SIZE, 2)
         ctx.fill()
@@ -84,7 +82,6 @@ const render = () => {
         drawRoundedRect(ctx, x + 3, y + 3, LED_SIZE - 6, LED_SIZE - 6, 1)
         ctx.fill()
       } else {
-        // 未点亮或纯黑：统一还原硬件熄灭槽位
         ctx.fillStyle = '#121318'
         drawRoundedRect(ctx, x, y, LED_SIZE, LED_SIZE, 2)
         ctx.fill()
@@ -114,8 +111,8 @@ const render = () => {
     const { type, index } = store.hoveredItem
     if (type === 'text' && store.textItems[index]) {
       const item = store.textItems[index]
-      const [rx, ry, rw, rh] = item.rect || [0, 0, 52, 16]
-      drawHighlightBox(ctx, rx, ry, rw, rh, '#00f2ff', [4, 3])
+      const r = item.rect || { x: 0, y: 0, w: 52, h: 16 }
+      drawHighlightBox(ctx, r.x, r.y, r.w, r.h, '#00f2ff', [4, 3])
     } else if (type === 'draw' && store.drawItems[index]) {
       const item = store.drawItems[index]
       if (item.type === 'dr' || item.type === 'df' || item.type === 'db') {

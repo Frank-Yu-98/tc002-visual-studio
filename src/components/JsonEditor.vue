@@ -5,6 +5,7 @@
         <div class="header-left-box">
           <span class="header-title">JSON Payload</span>
           <el-tooltip
+            effect="dark"
             content="TC002 单包下发建议控制在 60 KB 以内，超限可能导致 ESP32 内存溢出丢弃请求"
             placement="bottom"
           >
@@ -46,35 +47,122 @@
           <el-radio-button value="mqtt">MQTT (WebSocket)</el-radio-button>
         </el-radio-group>
 
-        <div v-if="store.transportMode === 'mqtt'" class="mqtt-status-right">
+        <!-- 右侧设备状态徽章组：实时电量 + 固件版本 + MQTT 状态 -->
+        <div class="device-telemetry-right">
+          <!-- 设备实时电量 (来自 [PREFIX]/state) -->
           <el-tooltip
-            placement="top-end"
-            :show-after="150"
+            v-if="store.deviceBattery !== null"
+            effect="dark"
+            :content="`设备实时电量: ${store.deviceBattery}%`"
+            placement="top"
           >
-            <template #content>
-              <div style="max-width: 260px; line-height: 1.5;">
-                浏览器仅支持 WebSocket 协议连接 MQTT（非标准 1883 TCP 端口）。若使用 Docker 部署 EMQX / Mosquitto，请确认已映射并放行 WS 端口（如 8083）及路径（/mqtt）。
-              </div>
-            </template>
-            <el-icon class="mqtt-help-icon" :size="16">
-              <QuestionFilled />
-            </el-icon>
+            <el-tag
+              size="small"
+              :type="batteryTagType"
+              effect="plain"
+              class="telemetry-tag"
+            >
+              <span class="tag-icon-wrap">
+                <el-icon><Lightning /></el-icon>
+                <span>{{ store.deviceBattery }}%</span>
+              </span>
+            </el-tag>
           </el-tooltip>
 
-          <el-tag
-            size="small"
-            :type="store.mqttStatus === 'connected' ? 'success' : 'danger'"
+          <!-- 设备固件版本标签 (显式使用 dark 深色气泡保证高对比度可读性) -->
+          <el-tooltip
+            v-if="store.deviceAppVer"
+            effect="dark"
+            placement="top-end"
           >
-            <span class="tag-icon-wrap">
-              <el-icon>
-                <CircleCheckFilled v-if="store.mqttStatus === 'connected'" />
-                <CircleCloseFilled v-else />
+            <template #content>
+              <div class="fw-tooltip-box">
+                <div class="fw-tooltip-title">当前设备固件版本：{{ store.deviceAppVer }}</div>
+                <div v-if="store.isLegacyFirmware" class="fw-tooltip-warn">
+                  检测到当前为 1.x 旧版固件，不支持 duration、display、speed 及 ℃/℉ 新特性，建议通过官方 App 升级至 2.0.0+ 固件。
+                </div>
+                <div v-else class="fw-tooltip-ok">
+                  ✓ 已满足 2.0.0+ 新协议要求，支持全部新特性
+                </div>
+              </div>
+            </template>
+            <el-tag
+              size="small"
+              :type="store.isLegacyFirmware ? 'warning' : 'success'"
+              :effect="store.isLegacyFirmware ? 'dark' : 'plain'"
+              class="telemetry-tag"
+            >
+              <span class="tag-icon-wrap">
+                <el-icon v-if="store.isLegacyFirmware"><WarningFilled /></el-icon>
+                <span>{{ store.deviceAppVer }}{{ store.isLegacyFirmware ? ' (建议升级)' : '' }}</span>
+              </span>
+            </el-tag>
+          </el-tooltip>
+
+          <!-- HTTP 模式下提供手动刷新设备信息按钮 -->
+          <el-tooltip
+            v-if="store.transportMode === 'http'"
+            effect="dark"
+            content="通过 GET /getBase 检测设备固件版本"
+            placement="top-end"
+          >
+            <el-button
+              size="small"
+              plain
+              :icon="Refresh"
+              :loading="isCheckingDevice"
+              class="probe-device-btn"
+              @click="checkDeviceInfo(false)"
+            >
+              {{ store.deviceAppVer ? '' : '检测版本' }}
+            </el-button>
+          </el-tooltip>
+
+          <!-- MQTT 模式状态徽章 -->
+          <template v-if="store.transportMode === 'mqtt'">
+            <el-tooltip
+              effect="dark"
+              placement="top-end"
+              :show-after="150"
+            >
+              <template #content>
+                <div style="max-width: 260px; line-height: 1.5;">
+                  浏览器仅支持 WebSocket 协议连接 MQTT（非标准 1883 TCP 端口）。连接后会自动订阅 [PREFIX]/getBase 与 [PREFIX]/state 获取固件版本和电量。
+                </div>
+              </template>
+              <el-icon class="mqtt-help-icon" :size="16">
+                <QuestionFilled />
               </el-icon>
-              <span>{{ store.mqttStatus === 'connected' ? 'MQTT 已连' : '未连接' }}</span>
-            </span>
-          </el-tag>
+            </el-tooltip>
+
+            <el-tag
+              size="small"
+              :type="store.mqttStatus === 'connected' ? 'success' : 'danger'"
+            >
+              <span class="tag-icon-wrap">
+                <el-icon>
+                  <CircleCheckFilled v-if="store.mqttStatus === 'connected'" />
+                  <CircleCloseFilled v-else />
+                </el-icon>
+                <span>{{ store.mqttStatus === 'connected' ? '已连接' : '未连接' }}</span>
+              </span>
+            </el-tag>
+          </template>
         </div>
       </div>
+
+      <!-- 1.x 旧固件醒目升级横幅提示 -->
+      <el-alert
+        v-if="store.isLegacyFirmware"
+        type="warning"
+        show-icon
+        :closable="false"
+        class="legacy-fw-alert"
+      >
+        <template #title>
+          检测到设备固件为 {{ store.deviceAppVer }}（1.x 版本），建议升级至 2.0.0+ 以完整支持存活时间、独立滚动与 ℃/℉ 显示。
+        </template>
+      </el-alert>
 
       <!-- HTTP 直发面板 -->
       <div v-if="store.transportMode === 'http'" class="publish-body">
@@ -86,7 +174,7 @@
             clearable
             style="flex: 1.7;"
             @input="onIpInput"
-            @blur="validateIp"
+            @blur="handleIpBlur"
           />
 
           <div class="app-name-combo" style="flex: 1.5;">
@@ -224,7 +312,7 @@
           <el-input
             size="small"
             v-model="store.mqttTopic"
-            placeholder="发布 Topic (例: ulanzi/custom/app)"
+            placeholder="发布 Topic (例: ulanzi_a728/custom/debugApp)"
             clearable
             @input="onTopicInput"
             @blur="validateTopic"
@@ -292,7 +380,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, shallowRef } from 'vue'
+import { ref, computed, watch, shallowRef, onMounted } from 'vue'
 import { Codemirror } from 'vue-codemirror'
 import { EditorState } from '@codemirror/state'
 import { json } from '@codemirror/lang-json'
@@ -308,7 +396,9 @@ import {
   CircleCloseFilled,
   QuestionFilled,
   List,
-  Refresh
+  Refresh,
+  WarningFilled,
+  Lightning
 } from '@element-plus/icons-vue'
 import { useDeviceStore } from '../stores/deviceStore.js'
 import {
@@ -316,7 +406,10 @@ import {
   switchCustomApp,
   sendKeyEvent,
   setBrightness,
+  fetchDeviceBase,
   fetchCustomAppList,
+  extractMqttPrefix,
+  subscribeDeviceTopics,
   connectMqtt,
   publishMqttPayload,
   disconnectMqtt
@@ -329,14 +422,22 @@ const cmView = shallowRef(null)
 
 const isPushing = ref(false)
 const isSwitching = ref(false)
+const isCheckingDevice = ref(false)
 let isApplyingExternal = false
 let isSyncingFromEditor = false
 let lastKeyTriggerTime = 0
 let brightnessTimer = null
 let asciiWarnTimer = null
 
-// CodeMirror 6 原生事务过滤器：实时拦截并剔除中文及非 ASCII 字符，同时保持光标位置准确
-const asciiOnlyFilter = EditorState.transactionFilter.of((tr) => {
+const batteryTagType = computed(() => {
+  if (store.deviceBattery === null) return 'info'
+  if (store.deviceBattery <= 20) return 'danger'
+  if (store.deviceBattery <= 45) return 'warning'
+  return 'success'
+})
+
+// CodeMirror 6 原生事务过滤器：放行 ASCII (0x20-0x7E) 及 2.0.0+ 支持的 ℃ (\u2103) / ℉ (\u2109)
+const allowedCharsFilter = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || isApplyingExternal) return tr
 
   let hasBlockedChar = false
@@ -344,7 +445,7 @@ const asciiOnlyFilter = EditorState.transactionFilter.of((tr) => {
 
   tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
     const rawText = inserted.toString()
-    const cleanText = rawText.replace(/[^\x20-\x7E\r\n\t]/g, '')
+    const cleanText = rawText.replace(/[^\x20-\x7E\r\n\t\u2103\u2109]/g, '')
     if (cleanText !== rawText) {
       hasBlockedChar = true
     }
@@ -355,7 +456,7 @@ const asciiOnlyFilter = EditorState.transactionFilter.of((tr) => {
 
   clearTimeout(asciiWarnTimer)
   asciiWarnTimer = setTimeout(() => {
-    ElMessage.warning('TC002 固件仅支持 ASCII 可见字符 (0x20-0x7E)，已自动拦截中文或非法字符')
+    ElMessage.warning('TC002 固件仅支持 ASCII 可见字符及 ℃ / ℉，已自动拦截其他字符')
   }, 300)
 
   const changeSet = tr.startState.changes(filteredChanges)
@@ -370,13 +471,12 @@ const asciiOnlyFilter = EditorState.transactionFilter.of((tr) => {
   }
 })
 
-const extensions = [json(), oneDark, asciiOnlyFilter]
+const extensions = [json(), oneDark, allowedCharsFilter]
 
 const handleEditorReady = (payload) => {
   cmView.value = payload.view
 }
 
-// 仅在外部面板修改、清空或格式化时，主动覆写 CodeMirror 文档
 const replaceEditorContent = (newText) => {
   const view = cmView.value
   if (!view) return
@@ -394,7 +494,7 @@ const replaceEditorContent = (newText) => {
   isApplyingExternal = false
 }
 
-// Custom App 列表状态 (设备在线拉取优先 + 本地推送历史自动兜底)
+// Custom App 列表状态
 const APP_HISTORY_KEY = 'ulanzi_app_name_history'
 const loadAppHistory = () => {
   try {
@@ -452,7 +552,8 @@ const selectAppFromList = (name) => {
 }
 
 const isPayloadEmpty = computed(() => {
-  return Object.keys(store.payloadObject).length === 0
+  const keys = Object.keys(store.payloadObject)
+  return keys.length === 0
 })
 
 const MAX_PAYLOAD_BYTES = 60 * 1024
@@ -471,6 +572,43 @@ const payloadSizeStatus = computed(() => {
 const REGEX_IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
 const REGEX_WS_URL = /^wss?:\/\/[^\s/$.?#].[^\s]*$/i
 const REGEX_APP_NAME = /^[a-zA-Z0-9_-]{1,32}$/
+
+// 检测设备基础信息 (GET /getBase)
+const checkDeviceInfo = async (silent = true) => {
+  if (!store.deviceIp || !REGEX_IPV4.test(store.deviceIp)) {
+    if (!silent) ElMessage.warning('请先填写有效的设备局域网 IP')
+    return
+  }
+
+  isCheckingDevice.value = true
+  try {
+    const res = await fetchDeviceBase(store.deviceIp)
+    if (res.success && res.data) {
+      store.updateDeviceBaseInfo(res.data)
+      if (!silent) {
+        if (store.isLegacyFirmware) {
+          ElMessage.warning(
+            `检测到固件版本 ${store.deviceAppVer} (1.x)，建议升级至 2.0.0+ 固件！`
+          )
+        } else {
+          ElMessage.success(`设备在线 · 固件版本: ${store.deviceAppVer || '未知'}`)
+        }
+      }
+    }
+  } catch (err) {
+    if (!silent) {
+      ElMessage.error(`获取设备信息失败: ${err.message}`)
+    }
+  } finally {
+    isCheckingDevice.value = false
+  }
+}
+
+onMounted(() => {
+  if (store.transportMode === 'http' && REGEX_IPV4.test(store.deviceIp)) {
+    checkDeviceInfo(true)
+  }
+})
 
 const handleHttpNetworkError = (err, actionDesc = '请求') => {
   const msg = err?.message || String(err)
@@ -509,6 +647,12 @@ const validateIp = () => {
   return true
 }
 
+const handleIpBlur = () => {
+  if (validateIp() && store.deviceIp) {
+    checkDeviceInfo(true)
+  }
+}
+
 const onAppNameInput = (val) => {
   store.appName = val.replace(/[^a-zA-Z0-9_-]/g, '')
 }
@@ -538,6 +682,10 @@ const validateTopic = () => {
   if (!store.mqttTopic || store.mqttTopic.trim() === '') {
     ElMessage.warning('MQTT 发布 Topic 不能为空')
     return false
+  }
+  const prefix = extractMqttPrefix(store.mqttTopic)
+  if (prefix && store.mqttStatus === 'connected') {
+    subscribeDeviceTopics(prefix)
   }
   return true
 }
@@ -686,6 +834,9 @@ const onPushHttp = async () => {
         recordAppHistory(store.appName, false)
         ElMessage.success('成功推送至 Ulanzi 设备！')
       }
+      if (!store.deviceAppVer) {
+        checkDeviceInfo(true)
+      }
     } else {
       ElMessage.error(res.message || '操作失败，设备未正常接收')
     }
@@ -795,15 +946,28 @@ const toggleMqttConnection = () => {
   } else {
     if (!validateWsUrl()) return
 
-    const opts = {}
+    const opts = {
+      topicPrefix: extractMqttPrefix(store.mqttTopic)
+    }
     if (store.mqttUsername) opts.username = store.mqttUsername
     if (store.mqttPassword) opts.password = store.mqttPassword
 
-    connectMqtt(store.mqttWsUrl.trim(), opts, (status, err) => {
-      store.mqttStatus = status
-      if (status === 'connected') ElMessage.success('MQTT 连接成功')
-      if (status === 'error') ElMessage.error(`MQTT 异常: ${err}`)
-    })
+    connectMqtt(
+      store.mqttWsUrl.trim(),
+      opts,
+      (status, err) => {
+        store.mqttStatus = status
+        if (status === 'connected') ElMessage.success('MQTT 连接成功，已自动订阅设备状态与版本')
+        if (status === 'error') ElMessage.error(`MQTT 异常: ${err}`)
+      },
+      (msgType, data) => {
+        if (msgType === 'getBase') {
+          store.updateDeviceBaseInfo(data)
+        } else if (msgType === 'state') {
+          store.updateDeviceStateInfo(data)
+        }
+      }
+    )
   }
 }
 
@@ -939,12 +1103,61 @@ const onPushMqtt = async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
 }
 
-.mqtt-status-right {
+.device-telemetry-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.telemetry-tag {
+  font-family: monospace;
+  font-size: 11px;
+  padding: 0 6px;
+}
+
+.fw-tooltip-box {
+  max-width: 250px;
+  line-height: 1.55;
+  color: #e8ecf4;
+}
+
+.fw-tooltip-title {
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.fw-tooltip-warn {
+  margin-top: 4px;
+  color: #ffd06b;
+}
+
+.fw-tooltip-ok {
+  margin-top: 4px;
+  color: #7ee787;
+  font-weight: 500;
+}
+
+.probe-device-btn {
+  padding: 0 7px !important;
+  height: 22px !important;
+  font-size: 11px !important;
+}
+
+.legacy-fw-alert {
+  padding: 6px 10px !important;
+  background-color: #261c10 !important;
+  border: 1px solid #5c3d14 !important;
+}
+
+.legacy-fw-alert :deep(.el-alert__title) {
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  color: #e6a23c !important;
 }
 
 .mqtt-help-icon {
@@ -961,7 +1174,7 @@ const onPushMqtt = async () => {
 .tag-icon-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
 
 .publish-body {

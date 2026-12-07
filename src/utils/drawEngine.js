@@ -128,57 +128,134 @@ export function drawCircle(buffer, xc, yc, r, color, filled = false) {
   }
 }
 
-export function renderTextItem(buffer, item) {
+/**
+ * 渲染单个 text 元素（支持 2.0.0+ fontSize / display / speed 滚动与 ℃/℉ 实机行高基线对齐，同时向后兼容 1.x 旧格式）
+ * @param {Array} buffer 52x16 色彩矩阵
+ * @param {object} item 文本对象
+ * @param {number} elapsedMs 动画已流逝毫秒数（用于 speed > 0 的超宽文本独立滚动）
+ */
+export function renderTextItem(buffer, item, elapsedMs = 0) {
   const content = String(item.content ?? '')
   if (!content) return
 
-  const fontHeight = item.fontHeight === 5 ? 5 : 10
+  // 字号解析顺序：合法 fontSize 优先 -> 回退合法 fontHeight -> 默认 big
+  let fontSize = 'big'
+  if (item.fontSize === 'small' || item.fontSize === 'big') {
+    fontSize = item.fontSize
+  } else if (item.fontHeight === 5) {
+    fontSize = 'small'
+  }
+  const baseFontHeight = fontSize === 'small' ? 5 : 10
+
   const color = item.color || '#FFFFFF'
   const charSpacing = item.charSpacing !== undefined ? item.charSpacing : 1
-  const rect = item.rect || [0, 0, 52, 16]
-  const [rx, ry, rw, rh] = rect
+  const speed = typeof item.speed === 'number' && Number.isInteger(item.speed) && item.speed > 0 ? item.speed : 0
+
+  let rx = 0
+  let ry = 0
+  let rw = 52
+  let rh = 16
+  let startX = 0
+  let startY = 0
 
   const specs = []
   let totalWidth = 0
+  let effectiveLineHeight = baseFontHeight
+
   for (let i = 0; i < content.length; i++) {
-    const spec = getCharSpec(content[i], fontHeight)
+    const spec = getCharSpec(content[i], fontSize)
     specs.push(spec)
     totalWidth += spec.w
+    if (spec.h > effectiveLineHeight) {
+      effectiveLineHeight = spec.h
+    }
     if (i < content.length - 1) {
       totalWidth += charSpacing
     }
   }
 
-  let startX = item.x !== undefined ? item.x : -1000
-  let startY = item.y !== undefined ? item.y : -1000
+  // 2.0.0+ 规则：存在 display 字段时完全采用新布局
+  if ('display' in item) {
+    const disp = item.display && typeof item.display === 'object' && !Array.isArray(item.display) ? item.display : {}
+    const r = disp.rect && typeof disp.rect === 'object' && !Array.isArray(disp.rect) ? disp.rect : {}
 
-  if (startX <= -999) {
-    const align = item.align || 'left'
-    if (align === 'center') {
+    rx = typeof r.x === 'number' && Number.isInteger(r.x) ? r.x : 0
+    ry = typeof r.y === 'number' && Number.isInteger(r.y) ? r.y : 0
+    rw = typeof r.w === 'number' && Number.isInteger(r.w) && r.w > 0 ? r.w : 52
+    rh = typeof r.h === 'number' && Number.isInteger(r.h) && r.h > 0 ? r.h : 16
+
+    if (typeof disp.horizontal === 'number' && Number.isInteger(disp.horizontal)) {
+      startX = disp.horizontal
+    } else if (disp.horizontal === 'center') {
       startX = Math.floor((rw - totalWidth) / 2)
-    } else if (align === 'right') {
+    } else if (disp.horizontal === 'right') {
       startX = rw - totalWidth
     } else {
       startX = 0
     }
-  }
 
-  if (startY <= -999) {
-    const valign = item.valign || 'top'
-    if (valign === 'middle') {
-      startY = Math.floor((rh - fontHeight) / 2)
-    } else if (valign === 'bottom') {
-      startY = rh - fontHeight
+    if (typeof disp.vertical === 'number' && Number.isInteger(disp.vertical)) {
+      startY = disp.vertical
+    } else if (disp.vertical === 'middle') {
+      startY = Math.floor((rh - effectiveLineHeight) / 2)
+    } else if (disp.vertical === 'bottom') {
+      startY = rh - effectiveLineHeight
     } else {
       startY = 0
     }
+  } else {
+    // 兼容 1.x 旧格式
+    const rect = Array.isArray(item.rect) && item.rect.length === 4 ? item.rect : [0, 0, 52, 16]
+    ;[rx, ry, rw, rh] = rect
+    startX = item.x !== undefined ? item.x : -1000
+    startY = item.y !== undefined ? item.y : -1000
+
+    if (startX <= -999) {
+      const align = item.align || 'left'
+      if (align === 'center') {
+        startX = Math.floor((rw - totalWidth) / 2)
+      } else if (align === 'right') {
+        startX = rw - totalWidth
+      } else {
+        startX = 0
+      }
+    }
+
+    if (startY <= -999) {
+      const valign = item.valign || 'top'
+      if (valign === 'middle') {
+        startY = Math.floor((rh - effectiveLineHeight) / 2)
+      } else if (valign === 'bottom') {
+        startY = rh - effectiveLineHeight
+      } else {
+        startY = 0
+      }
+    }
   }
 
-  let curX = rx + startX
-  const curY = ry + startY
+  // 2.0.0+ speed 独立滚动：仅当 speed > 0 且文本宽度超出矩形宽度且矩形宽高均为正数时滚动
+  let scrollShift = 0
+  if (speed > 0 && rw > 0 && rh > 0 && totalWidth > rw && elapsedMs > 0) {
+    const movedPx = Math.floor(elapsedMs / speed)
+    // 首帧从 startX 开始向左滚动；完全移出左侧后，后续每轮从矩形右侧 (rw) 进入并向左移出
+    const firstPassDistance = startX + totalWidth
+    if (movedPx < firstPassDistance) {
+      scrollShift = -movedPx
+    } else {
+      const loopSpan = rw + totalWidth
+      const loopOffset = (movedPx - firstPassDistance) % loopSpan
+      scrollShift = (rw - startX) - loopOffset
+    }
+  }
+
+  let curX = rx + startX + scrollShift
+  const baseCurY = ry + startY
 
   for (let i = 0; i < specs.length; i++) {
     const { w, h, data } = specs[i]
+    // 实机混排基线对齐：5号字含℃/℉(h=6)时普通字符(h=5)下移1行；10号字含℃/℉(h=11)时普通字符(h=10)下移1行
+    const charOffsetY = effectiveLineHeight - h
+    const curY = baseCurY + charOffsetY
 
     for (let r = 0; r < h; r++) {
       for (let c = 0; c < w; c++) {
@@ -200,12 +277,13 @@ export function renderTextItem(buffer, item) {
  * 硬件实机渲染顺序：1. Image (最底层) -> 2. Text (中层) -> 3. Draw (最顶层)
  * @param {object} payload 标准协议对象
  * @param {Array<Array<Array<string|null>>>} activeImageFrames 各个有效 image 项当前帧的二维像素矩阵
+ * @param {number} elapsedMs 动画累计毫秒数（用于 text.speed 独立滚动预览）
  */
-export function renderPayloadToBuffer(payload, activeImageFrames = []) {
+export function renderPayloadToBuffer(payload, activeImageFrames = [], elapsedMs = 0) {
   const buffer = createEmptyBuffer()
   if (!payload) return buffer
 
-  // 1. 最底层：Image 图像层
+  // 1. 最底层：Image 图像层（PNG 透明像素为 null，自动跳过保留底层已绘制像素）
   if (Array.isArray(payload.image)) {
     payload.image.forEach((imgItem, idx) => {
       const pos = Array.isArray(imgItem.position) ? imgItem.position : [0, 0]
@@ -230,7 +308,7 @@ export function renderPayloadToBuffer(payload, activeImageFrames = []) {
   // 2. 中间层：Text 文本图层
   if (Array.isArray(payload.text)) {
     for (const textItem of payload.text) {
-      renderTextItem(buffer, textItem)
+      renderTextItem(buffer, textItem, elapsedMs)
     }
   }
 
@@ -259,11 +337,13 @@ export function renderPayloadToBuffer(payload, activeImageFrames = []) {
         const [x, y, text, color] = cmd.dt
         renderTextItem(buffer, {
           content: text,
-          fontHeight: 10,
-          x,
-          y,
-          color,
-          rect: [0, 0, 52, 16]
+          fontSize: 'big',
+          display: {
+            rect: { x: 0, y: 0, w: 52, h: 16 },
+            horizontal: x,
+            vertical: y
+          },
+          color
         })
       } else if (cmd.db) {
         const [x, y, w, h, bmp] = cmd.db

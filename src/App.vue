@@ -35,7 +35,7 @@
             </el-dropdown>
 
             <el-tag size="small" effect="dark" type="info" class="version-tag">
-              适用于 Ulanzi TC002 像素屏的 DIY 实时渲染系统
+              适用于 Ulanzi TC002 (2.0.0+ 协议) 的实时渲染系统
             </el-tag>
           </div>
         </header>
@@ -70,7 +70,7 @@
             </el-button>
           </div>
 
-          <div class="device-stage-glow" ref="tourStep2Ref">
+          <div class="device-stage-glow">
             <DeviceFrame>
               <DeviceCanvas
                 :pixelBuffer="activeBuffer"
@@ -139,7 +139,9 @@
     <el-tour
       v-model="tourOpen"
       :mask="{ color: 'rgba(0, 0, 0, 0.72)' }"
+      :gap="{ offset: 6, radius: 14 }"
       :scroll-into-view-options="false"
+      @change="handleTourStepChange"
       @finish="markTourDone"
       @close="markTourDone"
     >
@@ -147,14 +149,14 @@
         :target="() => tourStep1Ref"
         placement="right"
         title="1. 图层编排与参数配置"
-        description="在这里添加 PNG/GIF 图像、ASCII 文本及绘图指令。支持通过上下箭头调整图层遮挡层级，也可在「草稿快照」中一键载入内置动态模板。"
+        description="在这里添加 PNG/JPEG/GIF 图像、文本（支持 big/small 字号、display 布局、speed 独立滚动与 ℃/℉ 温度单位）及绘图指令，也可在「草稿快照」中一键载入内置模板。"
         :next-button-props="{ children: '下一步' }"
       />
       <el-tour-step
-        :target="() => tourStep2Ref"
+        :target="getDeviceBodyTarget"
         placement="bottom"
         title="2. 52×16 实时仿真舞台"
-        description="1:1 模拟物理 LED 灯珠显示与 GIF 帧动画。点击右侧参数的取点图标可直接在屏幕上点选坐标；进入位图直画模式后还可按住鼠标直接涂抹像素。"
+        description="1:1 模拟物理 LED 灯珠显示、GIF 帧动画与超宽文本滚动。点击左侧参数的取点图标可直接在屏幕上点选坐标；进入位图直画模式后还可按住鼠标直接涂抹像素。"
         :prev-button-props="{ children: '上一步' }"
         :next-button-props="{ children: '下一步' }"
       />
@@ -162,7 +164,7 @@
         :target="getJsonSectionTarget"
         placement="left"
         title="3. 所见即所得 JSON 协议"
-        description="右侧实时生成标准通讯报文（单包建议 ≤ 60 KB）。超长 Base64 图片与位图数组已视觉折叠以方便阅读，复制、导出或下发时会自动还原完整数据。"
+        description="右侧实时生成标准 2.0.0+ 通讯报文（单包建议 ≤ 60 KB）。超长 Base64 图片与位图数组已视觉折叠以方便阅读，复制、导出或下发时会自动还原完整数据。"
         :prev-button-props="{ children: '上一步' }"
         :next-button-props="{ children: '下一步' }"
       />
@@ -187,7 +189,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Picture, Compass } from '@element-plus/icons-vue'
 import DeviceFrame from './components/DeviceFrame.vue'
@@ -206,14 +208,25 @@ const quickPalette = ['#FFFFFF', '#FF0055', '#FF9900', '#00FF66', '#00F2FF', '#0
 const TOUR_STORAGE_KEY = 'ulanzi_tc002_tour_done'
 const tourOpen = ref(false)
 const tourStep1Ref = ref(null)
-const tourStep2Ref = ref(null)
 
+const getDeviceBodyTarget = () => document.querySelector('.device-body')
 const getJsonSectionTarget = () => document.querySelector('.layout-right .section-json')
 const getPublishSectionTarget = () => document.querySelector('.layout-right .section-publish')
 const getControlSectionTarget = () => document.querySelector('.layout-right .section-control')
 
+const triggerTourRecalc = () => {
+  requestAnimationFrame(() => {
+    window.dispatchEvent(new Event('resize'))
+  })
+}
+
 const startTour = () => {
   tourOpen.value = true
+  triggerTourRecalc()
+}
+
+const handleTourStepChange = () => {
+  triggerTourRecalc()
 }
 
 const markTourDone = () => {
@@ -224,13 +237,33 @@ const markTourDone = () => {
 
 const gifFrameIndices = reactive({})
 const gifAccumulatedTime = {}
+const scrollElapsedMs = ref(0)
 let rafId = null
 let lastTimestamp = 0
+
+const hasScrollingText = computed(() => {
+  return store.textItems.some((item) => item.visible && typeof item.speed === 'number' && item.speed > 0)
+})
+
+// 文本内容、速度或视口变动时重置滚动首帧位置（与实机同名更新重置滚动一致）
+watch(
+  () =>
+    store.textItems.map((t) => `${t.id}:${t.visible}:${t.content}:${t.speed}:${t.rect?.w}:${t.fontSize}:${t.charSpacing}`),
+  () => {
+    scrollElapsedMs.value = 0
+  }
+)
 
 const tickAnimation = (timestamp) => {
   if (!lastTimestamp) lastTimestamp = timestamp
   const dt = timestamp - lastTimestamp
   lastTimestamp = timestamp
+
+  if (hasScrollingText.value) {
+    scrollElapsedMs.value += dt
+  } else if (scrollElapsedMs.value !== 0) {
+    scrollElapsedMs.value = 0
+  }
 
   for (const item of store.imageItems) {
     if (!item.visible || !item.isGif || !Array.isArray(item.frames) || item.frames.length <= 1) {
@@ -276,6 +309,7 @@ onMounted(() => {
     if (!localStorage.getItem(TOUR_STORAGE_KEY)) {
       setTimeout(() => {
         tourOpen.value = true
+        triggerTourRecalc()
       }, 600)
     }
   } catch {}
@@ -298,7 +332,7 @@ const activeImageFrames = computed(() => {
 })
 
 const activeBuffer = computed(() => {
-  return renderPayloadToBuffer(store.payloadObject, activeImageFrames.value)
+  return renderPayloadToBuffer(store.payloadObject, activeImageFrames.value, scrollElapsedMs.value)
 })
 
 const onHoverCoord = (coord) => {
@@ -368,14 +402,21 @@ const onSelectCoord = (coord) => {
       }
     } else if (type === 'text' && store.textItems[index]) {
       const textItem = store.textItems[index]
+      if (!textItem.rect || typeof textItem.rect !== 'object') {
+        textItem.rect = { x: 0, y: 0, w: 52, h: 16 }
+      }
       if (field === 'point') {
-        textItem.x = coord.x
-        textItem.y = coord.y
-        ElMessage.success(`已设置文本 #${index + 1} 相对坐标为 (${coord.x}, ${coord.y})`)
+        textItem.horizontalMode = 'offset'
+        textItem.verticalMode = 'offset'
+        textItem.horizontalOffset = coord.x - textItem.rect.x
+        textItem.verticalOffset = coord.y - textItem.rect.y
+        ElMessage.success(
+          `已设置文本 #${index + 1} 相对矩形偏移为 (${textItem.horizontalOffset}, ${textItem.verticalOffset})`
+        )
       } else if (field === 'rect_origin') {
-        textItem.rect[0] = coord.x
-        textItem.rect[1] = coord.y
-        ElMessage.success(`已更新文本 #${index + 1} rect 起点为 (${coord.x}, ${coord.y})`)
+        textItem.rect.x = coord.x
+        textItem.rect.y = coord.y
+        ElMessage.success(`已更新文本 #${index + 1} display.rect 起点为 (${coord.x}, ${coord.y})`)
       }
     } else if (type === 'draw' && store.drawItems[index]) {
       const item = store.drawItems[index]
@@ -474,6 +515,7 @@ const onSelectCoord = (coord) => {
 
 .layout-center {
   flex: 1;
+  min-width: 0;
   height: 100vh;
   max-height: 100vh;
   display: flex;
@@ -549,6 +591,7 @@ const onSelectCoord = (coord) => {
 }
 
 .preview-stage {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -556,10 +599,14 @@ const onSelectCoord = (coord) => {
   max-width: 100%;
   position: relative;
   margin: auto 0;
+  box-sizing: border-box;
 }
 
 .device-stage-glow {
+  display: inline-flex;
+  max-width: 100%;
   border-radius: 20px;
+  box-sizing: border-box;
   box-shadow:
     0 18px 48px rgba(0, 0, 0, 0.75),
     0 0 60px rgba(0, 242, 255, 0.05),

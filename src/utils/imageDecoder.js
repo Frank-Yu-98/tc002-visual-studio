@@ -1,7 +1,7 @@
 /**
  * 图像与 GIF 多帧光栅化解析器
- * 利用原生 ImageDecoder (WebCodecs) 解析 GIF 每一帧，PNG 走离屏 Canvas 提取
- * 严格遵循 TC002 协议：不缩放、左上角对齐、Alpha 通道与黑底混合
+ * 利用原生 ImageDecoder (WebCodecs) 解析 GIF 每一帧，PNG / JPEG 走离屏 Canvas 提取
+ * 严格遵循 TC002 2.0.0+ 协议：不缩放、左上角对齐、PNG 透明区域跳过绘制保留底层内容
  */
 
 // 将 CanvasRenderingContext2D 提取为二维颜色矩阵 (#RRGGBB 或 null)
@@ -17,32 +17,23 @@ function extractBufferFromCtx(ctx, w, h) {
       const blue = imgData[idx + 2]
       const alpha = imgData[idx + 3]
 
-      // 硬件忽略 PNG alpha，与黑色背景混合
-      if (alpha === 0) {
+      // 2.0.0+ 规范：PNG 透明区域跳过绘制，保留此前已绘制的内容（不再强制黑底混合）
+      if (alpha < 128) {
         pixels[r][c] = null
       } else {
-        const factor = alpha / 255
-        const finalR = Math.round(red * factor)
-        const finalG = Math.round(green * factor)
-        const finalB = Math.round(blue * factor)
-
-        if (finalR === 0 && finalG === 0 && finalB === 0) {
-          pixels[r][c] = null
-        } else {
-          const hex =
-            '#' +
-            finalR.toString(16).padStart(2, '0') +
-            finalG.toString(16).padStart(2, '0') +
-            finalB.toString(16).padStart(2, '0')
-          pixels[r][c] = hex
-        }
+        const hex =
+          '#' +
+          red.toString(16).padStart(2, '0') +
+          green.toString(16).padStart(2, '0') +
+          blue.toString(16).padStart(2, '0')
+        pixels[r][c] = hex
       }
     }
   }
   return pixels
 }
 
-// 解析静态图片 (PNG)
+// 解析静态图片 (PNG / JPEG)
 function decodeStaticImage(dataUrl) {
   return new Promise((resolve, reject) => {
     const img = new Image()
@@ -61,30 +52,31 @@ function decodeStaticImage(dataUrl) {
       canvas.width = cropW
       canvas.height = cropH
       const ctx = canvas.getContext('2d')
-      ctx.fillStyle = '#000000'
-      ctx.fillRect(0, 0, cropW, cropH)
+      ctx.clearRect(0, 0, cropW, cropH)
       ctx.drawImage(img, 0, 0)
 
       const framePixels = extractBufferFromCtx(ctx, cropW, cropH)
+      const isJpeg = dataUrl.startsWith('data:image/jpeg') || dataUrl.startsWith('data:image/jpg')
+
       resolve({
         isGif: false,
+        mime: isJpeg ? 'image/jpeg' : 'image/png',
         width: w,
         height: h,
         frameCount: 1,
         frames: [{ pixels: framePixels, delay: 1000 }]
       })
     }
-    img.onerror = () => reject(new Error('无法解码该 PNG 图像'))
+    img.onerror = () => reject(new Error('无法解码该静态图像'))
     img.src = dataUrl
   })
 }
 
 // 解析动图 (GIF) 使用浏览器原生 ImageDecoder API
 async function decodeGifImage(dataUrl) {
-  // 若浏览器不支持 ImageDecoder，降级为静态首帧
   if (typeof window.ImageDecoder === 'undefined') {
     const fallback = await decodeStaticImage(dataUrl)
-    return { ...fallback, isGif: true }
+    return { ...fallback, isGif: true, mime: 'image/gif' }
   }
 
   const res = await fetch(dataUrl)
@@ -126,12 +118,10 @@ async function decodeGifImage(dataUrl) {
       canvas.height = Math.min(origH, 16)
     }
 
-    ctx.fillStyle = '#000000'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(videoFrame, 0, 0)
 
     const framePixels = extractBufferFromCtx(ctx, canvas.width, canvas.height)
-    // VideoFrame.duration 单位为微秒，转换为毫秒，默认 100ms
     const delayMs = videoFrame.duration ? Math.max(20, Math.round(videoFrame.duration / 1000)) : 100
     frames.push({ pixels: framePixels, delay: delayMs })
     videoFrame.close()
@@ -140,6 +130,7 @@ async function decodeGifImage(dataUrl) {
   decoder.close()
   return {
     isGif: true,
+    mime: 'image/gif',
     width: origW,
     height: origH,
     frameCount,
@@ -148,7 +139,7 @@ async function decodeGifImage(dataUrl) {
 }
 
 /**
- * 统一解析入口：根据 DataURL 自动分流 PNG / GIF
+ * 统一解析入口：根据 DataURL 自动分流 PNG / JPEG / GIF
  */
 export async function decodeImageDataUrl(dataUrl) {
   if (!dataUrl || typeof dataUrl !== 'string') {
@@ -161,7 +152,7 @@ export async function decodeImageDataUrl(dataUrl) {
     } catch (err) {
       console.warn('ImageDecoder 解析 GIF 失败，自动降级为首帧提取:', err)
       const fallback = await decodeStaticImage(dataUrl)
-      return { ...fallback, isGif: true }
+      return { ...fallback, isGif: true, mime: 'image/gif' }
     }
   } else {
     return await decodeStaticImage(dataUrl)

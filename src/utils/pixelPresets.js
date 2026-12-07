@@ -268,13 +268,13 @@ function buildDemoPulseGifDataUrl() {
 const DEMO_PULSE_GIF_URL = buildDemoPulseGifDataUrl()
 
 /**
- * 内置官方示例模板（供快速体验与教学演示）
+ * 内置官方示例模板（符合 TC002 2.0.0+ 新协议规范）
  */
 export const BUILTIN_TEMPLATES = [
   {
     id: 'tpl_gif_animation',
     name: 'GIF 帧动画 + 赛博看板 (动态演示)',
-    desc: '底层 4 帧脉冲 GIF 动图 + 中层文本 + 顶层边框',
+    desc: '底层 4 帧脉冲 GIF 动图 + 新版 display 居中文本 + 顶层边框',
     data: {
       image: [
         {
@@ -285,14 +285,14 @@ export const BUILTIN_TEMPLATES = [
       text: [
         {
           content: 'LIVE',
-          fontHeight: 10,
+          fontSize: 'big',
           color: '#00FF66',
-          rect: [16, 3, 32, 10],
-          charSpacing: 1,
-          x: -1000,
-          y: -1000,
-          align: 'center',
-          valign: 'middle'
+          display: {
+            rect: { x: 16, y: 3, w: 32, h: 10 },
+            horizontal: 'center',
+            vertical: 'middle'
+          },
+          charSpacing: 1
         }
       ],
       draw: [
@@ -302,20 +302,21 @@ export const BUILTIN_TEMPLATES = [
   },
   {
     id: 'tpl_media_bar',
-    name: '音乐播放进度条布局',
-    desc: '左侧音符图标 + 歌曲名视口 + 底部双层进度条',
+    name: '音乐滚动播放进度条 (speed 演示)',
+    desc: '左侧音符图标 + 独立 speed 滚动歌名 + 底部双层进度条',
     data: {
       text: [
         {
-          content: 'TRACK 01',
-          fontHeight: 5,
+          content: 'NOW PLAYING - ULANZI TC002 STUDIO',
+          fontSize: 'small',
           color: '#FFFFFF',
-          rect: [12, 2, 38, 6],
+          display: {
+            rect: { x: 12, y: 2, w: 38, h: 6 },
+            horizontal: 'left',
+            vertical: 'top'
+          },
           charSpacing: 1,
-          x: -1000,
-          y: -1000,
-          align: 'left',
-          valign: 'top'
+          speed: 70
         }
       ],
       draw: [
@@ -327,27 +328,31 @@ export const BUILTIN_TEMPLATES = [
   },
   {
     id: 'tpl_sys_monitor',
-    name: '系统状态双栏监控',
-    desc: '顶部双行 5px 指标 + 右侧 WiFi 状态灯',
+    name: '系统状态双栏监控 (℃ 温度字形)',
+    desc: '顶部双行 small 指标 + 原生 ℃ 温度单位 + 右侧 WiFi 状态灯',
     data: {
       text: [
         {
           content: 'CPU 42%',
-          fontHeight: 5,
+          fontSize: 'small',
           color: '#00F2FF',
-          rect: [2, 2, 38, 6],
-          charSpacing: 1,
-          x: 0,
-          y: 0
+          display: {
+            rect: { x: 2, y: 2, w: 38, h: 6 },
+            horizontal: 0,
+            vertical: 0
+          },
+          charSpacing: 1
         },
         {
-          content: 'GPU 68C',
-          fontHeight: 5,
+          content: 'GPU 68℃',
+          fontSize: 'small',
           color: '#FF9900',
-          rect: [2, 9, 38, 6],
-          charSpacing: 1,
-          x: 0,
-          y: 0
+          display: {
+            rect: { x: 2, y: 9, w: 38, h: 6 },
+            horizontal: 0,
+            vertical: 0
+          },
+          charSpacing: 1
         }
       ],
       draw: [
@@ -358,19 +363,19 @@ export const BUILTIN_TEMPLATES = [
   {
     id: 'tpl_smart_home',
     name: '智能家居室温 + 电量看板',
-    desc: '小屋子图标 + 室温大字 + 细长电池格',
+    desc: '小屋子图标 + 大字号 ℃ 室温（11px 完整高度） + 电池格',
     data: {
       text: [
         {
-          content: '24C',
-          fontHeight: 10,
+          content: '24℃',
+          fontSize: 'big',
           color: '#FFBB00',
-          rect: [14, 3, 26, 10],
-          charSpacing: 1,
-          x: -1000,
-          y: -1000,
-          align: 'center',
-          valign: 'middle'
+          display: {
+            rect: { x: 13, y: 2, w: 27, h: 11 },
+            horizontal: 'center',
+            vertical: 'middle'
+          },
+          charSpacing: 1
         }
       ],
       draw: [
