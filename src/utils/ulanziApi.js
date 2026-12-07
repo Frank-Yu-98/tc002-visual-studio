@@ -219,27 +219,11 @@ export function disconnectMqtt() {
 
 // 7. 获取设备上已创建的 Custom App 列表 (GET /api/customList)
 export async function fetchCustomAppList(ip, timeoutMs = 3000) {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-  const url = `http://${ip}/api/customList`
-
-  try {
-    const res = await fetch(url, {
-      method: 'GET',
-      signal: controller.signal
-    })
-    clearTimeout(timer)
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`)
-    }
-    const data = await res.json()
-    return {
-      success: true,
-      apps: Array.isArray(data?.apps) ? data.apps : [],
-      count: typeof data?.count === 'number' ? data.count : 0
-    }
-  } catch (err) {
-    clearTimeout(timer)
-    throw err
+  // 与 fetchDeviceBase 一样走同源代理：设备不带 CORS 头，浏览器直连会被拦截
+  const data = await fetchDeviceJsonViaProxy(ip, 'api/customList', timeoutMs)
+  return {
+    success: true,
+    apps: Array.isArray(data?.apps) ? data.apps : [],
+    count: typeof data?.count === 'number' ? data.count : 0
   }
 }

@@ -2,6 +2,8 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 export default defineConfig({
+  // 部署在网关 http://192.168.3.100:8080/pixel_control/
+  base: '/pixel_control/',
   plugins: [
     vue(),
     {
