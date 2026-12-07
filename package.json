@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:gateway": "vite build --base=/pixel_control/",
     "preview": "vite preview"
   },
   "dependencies": {

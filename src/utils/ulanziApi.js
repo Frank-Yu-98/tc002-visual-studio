@@ -98,11 +98,10 @@ async function fetchDeviceJsonViaProxy(ip, apiPath, timeoutMs = 3000) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
 
+  // 统一走根路径 /device-proxy/，与软路由 Nginx (default.conf) 及 Docker Nginx 保持一致
   const useProxy = window.location.protocol === 'http:' || window.location.protocol === 'https:'
-  const basePrefix = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '')
-  const proxyPrefix = `${basePrefix}/device-proxy`
   const targetUrl = useProxy
-    ? `${proxyPrefix}/${ip}/${apiPath}`
+    ? `/device-proxy/${ip}/${apiPath}`
     : `http://${ip}/${apiPath}`
 
   try {
@@ -118,7 +117,11 @@ async function fetchDeviceJsonViaProxy(ip, apiPath, timeoutMs = 3000) {
     if (!text) {
       throw new Error('设备返回空响应体')
     }
-    return JSON.parse(text)
+    const trimmed = text.trim()
+    if (trimmed.startsWith('<!doctype') || trimmed.startsWith('<html') || trimmed.startsWith('<')) {
+      throw new Error('反代路径 (/device-proxy/) 未生效，网关返回了 HTML 页面，请检查 Nginx 代理规则')
+    }
+    return JSON.parse(trimmed)
   } catch (err) {
     clearTimeout(timer)
     if (err.name === 'AbortError') {
