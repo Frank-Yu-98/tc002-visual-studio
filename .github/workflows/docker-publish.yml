@@ -2,10 +2,6 @@ name: Build and Push Docker Image
 
 on:
   push:
-    paths-ignore:
-      - '**.md'          # 忽略所有 Markdown 文档（如 README.md）
-      - '.gitignore'     # 忽略 Git 忽略规则
-      - 'LICENSE'        # 忽略开源协议文件
     tags:
       - 'v*'
   workflow_dispatch:
