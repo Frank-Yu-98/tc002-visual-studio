@@ -59,6 +59,10 @@ export function drawRect(buffer, x, y, w, h, color, filled = false) {
   }
 }
 
+/**
+ * 1:1 复刻 TC002 固件底层绘圆算法
+ * 空心圆 (dc) 与实心圆 (dfc) 共用同一套八分圆步进轮廓（d <= 0 时不减 y，d > 0 时 y--）
+ */
 export function drawCircle(buffer, xc, yc, r, color, filled = false) {
   r = Math.round(r)
   xc = Math.round(xc)
@@ -70,75 +74,63 @@ export function drawCircle(buffer, xc, yc, r, color, filled = false) {
     return
   }
 
+  let x = 0
+  let y = r
+  let d = 1 - r
+
   if (filled) {
-    drawFastHLine(buffer, xc - r, yc, 2 * r + 1, color)
+    const maxSpanX = new Int32Array(r + 1)
+    const recordSpan = (px, py) => {
+      if (py >= 0 && py <= r && px > maxSpanX[py]) maxSpanX[py] = px
+      if (px >= 0 && px <= r && py > maxSpanX[px]) maxSpanX[px] = py
+    }
 
-    let f = 1 - r
-    let ddF_x = 1
-    let ddF_y = -2 * r
-    let x = 0
-    let y = r
-
-    while (x < y) {
-      if (f >= 0) {
+    while (x <= y) {
+      recordSpan(x, y)
+      if (d <= 0) {
+        d += 2 * x + 3
+      } else {
+        d += 2 * (x - y) + 5
         y--
-        ddF_y += 2
-        f += ddF_y
       }
       x++
-      ddF_x += 2
-      f += ddF_x
-
-      drawFastHLine(buffer, xc - x, yc + y, 2 * x + 1, color)
-      drawFastHLine(buffer, xc - x, yc - y, 2 * x + 1, color)
-      drawFastHLine(buffer, xc - y, yc + x, 2 * y + 1, color)
-      drawFastHLine(buffer, xc - y, yc - x, 2 * y + 1, color)
     }
-  } else {
-    let f = 1 - r
-    let ddF_x = 1
-    let ddF_y = -2 * r
-    let x = 0
-    let y = r
 
-    setPixel(buffer, xc, yc + r, color)
-    setPixel(buffer, xc, yc - r, color)
-    setPixel(buffer, xc + r, yc, color)
-    setPixel(buffer, xc - r, yc, color)
-
-    while (x < y) {
-      if (f >= 0) {
-        y--
-        ddF_y += 2
-        f += ddF_y
-      }
-      x++
-      ddF_x += 2
-      f += ddF_x
-
-      setPixel(buffer, xc + x, yc + y, color)
-      setPixel(buffer, xc - x, yc + y, color)
-      setPixel(buffer, xc + x, yc - y, color)
-      setPixel(buffer, xc - x, yc - y, color)
-      setPixel(buffer, xc + y, yc + x, color)
-      setPixel(buffer, xc - y, yc + x, color)
-      setPixel(buffer, xc + y, yc - x, color)
-      setPixel(buffer, xc - y, yc - x, color)
+    for (let dy = -r; dy <= r; dy++) {
+      const halfW = maxSpanX[Math.abs(dy)]
+      drawFastHLine(buffer, xc - halfW, yc + dy, 2 * halfW + 1, color)
     }
+    return
+  }
+
+  const plot8 = (px, py) => {
+    setPixel(buffer, xc + px, yc + py, color)
+    setPixel(buffer, xc - px, yc + py, color)
+    setPixel(buffer, xc + px, yc - py, color)
+    setPixel(buffer, xc - px, yc - py, color)
+    setPixel(buffer, xc + py, yc + px, color)
+    setPixel(buffer, xc - py, yc + px, color)
+    setPixel(buffer, xc + py, yc - px, color)
+    setPixel(buffer, xc - py, yc - px, color)
+  }
+
+  while (x <= y) {
+    plot8(x, y)
+    if (d <= 0) {
+      d += 2 * x + 3
+    } else {
+      d += 2 * (x - y) + 5
+      y--
+    }
+    x++
   }
 }
 
-/**
- * 渲染单个 text 元素（支持 2.0.0+ fontSize / display / speed 滚动与 ℃/℉ 实机行高基线对齐，同时向后兼容 1.x 旧格式）
- * @param {Array} buffer 52x16 色彩矩阵
- * @param {object} item 文本对象
- * @param {number} elapsedMs 动画已流逝毫秒数（用于 speed > 0 的超宽文本独立滚动）
- */
-export function renderTextItem(buffer, item, elapsedMs = 0) {
-  const content = String(item.content ?? '')
-  if (!content) return
+// 解析单个文本项的布局与滚动度量参数
+function resolveTextLayoutMetrics(item) {
+  const content = String(item?.content ?? '')
+  if (!content) return null
 
-  // 字号解析顺序：合法 fontSize 优先 -> 回退合法 fontHeight -> 默认 big
   let fontSize = 'big'
   if (item.fontSize === 'small' || item.fontSize === 'big') {
     fontSize = item.fontSize
@@ -147,7 +139,6 @@ export function renderTextItem(buffer, item, elapsedMs = 0) {
   }
   const baseFontHeight = fontSize === 'small' ? 5 : 10
 
-  const color = item.color || '#FFFFFF'
   const charSpacing = item.charSpacing !== undefined ? item.charSpacing : 1
   const speed = typeof item.speed === 'number' && Number.isInteger(item.speed) && item.speed > 0 ? item.speed : 0
 
@@ -174,7 +165,6 @@ export function renderTextItem(buffer, item, elapsedMs = 0) {
     }
   }
 
-  // 2.0.0+ 规则：存在 display 字段时完全采用新布局
   if ('display' in item) {
     const disp = item.display && typeof item.display === 'object' && !Array.isArray(item.display) ? item.display : {}
     const r = disp.rect && typeof disp.rect === 'object' && !Array.isArray(disp.rect) ? disp.rect : {}
@@ -204,7 +194,6 @@ export function renderTextItem(buffer, item, elapsedMs = 0) {
       startY = 0
     }
   } else {
-    // 兼容 1.x 旧格式
     const rect = Array.isArray(item.rect) && item.rect.length === 4 ? item.rect : [0, 0, 52, 16]
     ;[rx, ry, rw, rh] = rect
     startX = item.x !== undefined ? item.x : -1000
@@ -233,27 +222,77 @@ export function renderTextItem(buffer, item, elapsedMs = 0) {
     }
   }
 
-  // 2.0.0+ speed 独立滚动：仅当 speed > 0 且文本宽度超出矩形宽度且矩形宽高均为正数时滚动
-  let scrollShift = 0
-  if (speed > 0 && rw > 0 && rh > 0 && totalWidth > rw && elapsedMs > 0) {
-    const movedPx = Math.floor(elapsedMs / speed)
-    // 首帧从 startX 开始向左滚动；完全移出左侧后，后续每轮从矩形右侧 (rw) 进入并向左移出
-    const firstPassDistance = startX + totalWidth
-    if (movedPx < firstPassDistance) {
-      scrollShift = -movedPx
-    } else {
-      const loopSpan = rw + totalWidth
-      const loopOffset = (movedPx - firstPassDistance) % loopSpan
-      scrollShift = (rw - startX) - loopOffset
+  const isScrolling = speed > 0 && rw > 0 && rh > 0 && totalWidth > rw
+  const enterToExitSpanPx = isScrolling ? (rw - 1) + totalWidth : 0
+
+  return {
+    content,
+    color: item.color || '#FFFFFF',
+    charSpacing,
+    speed,
+    rx,
+    ry,
+    rw,
+    rh,
+    startX,
+    startY,
+    specs,
+    totalWidth,
+    effectiveLineHeight,
+    isScrolling,
+    enterToExitSpanPx
+  }
+}
+
+/**
+ * 渲染单个 text 元素
+ * @param {Array} buffer 52x16 色彩矩阵
+ * @param {object} item 文本对象
+ * @param {number} elapsedMs 动画已流逝毫秒数
+ * @param {'device'|'enter-to-exit'} scrollMode
+ */
+export function renderTextItem(buffer, item, elapsedMs = 0, scrollMode = 'device') {
+  const metrics = resolveTextLayoutMetrics(item)
+  if (!metrics) return
+
+  const {
+    color,
+    charSpacing,
+    speed,
+    rx,
+    ry,
+    rw,
+    rh,
+    startX,
+    startY,
+    specs,
+    totalWidth,
+    effectiveLineHeight,
+    isScrolling
+  } = metrics
+
+  let curX = rx + startX
+
+  if (isScrolling) {
+    const movedPx = Math.max(0, Math.floor(elapsedMs / speed))
+    if (scrollMode === 'enter-to-exit') {
+      curX = rx + (rw - 1) - movedPx
+    } else if (elapsedMs > 0) {
+      const firstPassDistance = startX + totalWidth
+      if (movedPx < firstPassDistance) {
+        curX = rx + startX - movedPx
+      } else {
+        const loopSpan = rw + totalWidth
+        const loopOffset = (movedPx - firstPassDistance) % loopSpan
+        curX = rx + rw - loopOffset
+      }
     }
   }
 
-  let curX = rx + startX + scrollShift
   const baseCurY = ry + startY
 
   for (let i = 0; i < specs.length; i++) {
     const { w, h, data } = specs[i]
-    // 实机混排基线对齐：5号字含℃/℉(h=6)时普通字符(h=5)下移1行；10号字含℃/℉(h=11)时普通字符(h=10)下移1行
     const charOffsetY = effectiveLineHeight - h
     const curY = baseCurY + charOffsetY
 
@@ -275,15 +314,12 @@ export function renderTextItem(buffer, item, elapsedMs = 0) {
 /**
  * 渲染完整 Payload 到 52x16 色彩缓冲区
  * 硬件实机渲染顺序：1. Image (最底层) -> 2. Text (中层) -> 3. Draw (最顶层)
- * @param {object} payload 标准协议对象
- * @param {Array<Array<Array<string|null>>>} activeImageFrames 各个有效 image 项当前帧的二维像素矩阵
- * @param {number} elapsedMs 动画累计毫秒数（用于 text.speed 独立滚动预览）
  */
-export function renderPayloadToBuffer(payload, activeImageFrames = [], elapsedMs = 0) {
+export function renderPayloadToBuffer(payload, activeImageFrames = [], elapsedMs = 0, scrollMode = 'device') {
   const buffer = createEmptyBuffer()
   if (!payload) return buffer
 
-  // 1. 最底层：Image 图像层（PNG 透明像素为 null，自动跳过保留底层已绘制像素）
+  // 1. 最底层：Image 图像层
   if (Array.isArray(payload.image)) {
     payload.image.forEach((imgItem, idx) => {
       const pos = Array.isArray(imgItem.position) ? imgItem.position : [0, 0]
@@ -308,7 +344,7 @@ export function renderPayloadToBuffer(payload, activeImageFrames = [], elapsedMs
   // 2. 中间层：Text 文本图层
   if (Array.isArray(payload.text)) {
     for (const textItem of payload.text) {
-      renderTextItem(buffer, textItem, elapsedMs)
+      renderTextItem(buffer, textItem, elapsedMs, scrollMode)
     }
   }
 
@@ -387,4 +423,73 @@ export function exportBufferToPng(buffer, scale = 16) {
   }
 
   return canvas.toDataURL('image/png')
+}
+
+// 根据累计时间片取得当前各图像层的有效帧
+function getImageFramesAtElapsed(visibleImages, elapsed) {
+  return visibleImages.map((img) => {
+    if (!Array.isArray(img.frames) || img.frames.length === 0) return null
+    if (img.frames.length === 1) return img.frames[0].pixels
+    const cycle = img.frames.reduce((sum, f) => sum + (Number(f.delay) > 0 ? Number(f.delay) : 100), 0)
+    let t = elapsed % cycle
+    for (const f of img.frames) {
+      const d = Number(f.delay) > 0 ? Number(f.delay) : 100
+      if (t < d) return f.pixels
+      t -= d
+    }
+    return img.frames[0].pixels
+  })
+}
+
+/**
+ * 采样动态帧序列（供动态 GIF 与 PNG 序列共用）
+ */
+export function sampleAnimationFrames(payload, imageItems = [], defaultStepMs = 50, maxFrames = 600) {
+  const visibleImages = imageItems.filter((item) => item.visible && item.data)
+
+  const texts = Array.isArray(payload?.text) ? payload.text : []
+  const scrollingMetrics = texts
+    .map((t) => resolveTextLayoutMetrics(t))
+    .filter((m) => m && m.isScrolling)
+
+  if (scrollingMetrics.length > 0) {
+    const stepMs = Math.min(...scrollingMetrics.map((m) => m.speed))
+    const totalDurationMs = Math.max(...scrollingMetrics.map((m) => m.enterToExitSpanPx * m.speed))
+    const totalSteps = Math.min(maxFrames - 1, Math.max(1, Math.ceil(totalDurationMs / stepMs)))
+    const sampled = []
+
+    for (let i = 0; i <= totalSteps; i++) {
+      const elapsed = i === totalSteps ? totalDurationMs : i * stepMs
+      const currentImageFrames = getImageFramesAtElapsed(visibleImages, elapsed)
+      sampled.push({
+        buffer: renderPayloadToBuffer(payload, currentImageFrames, elapsed, 'enter-to-exit'),
+        delayMs: stepMs
+      })
+    }
+
+    return sampled
+  }
+
+  let maxGifCycleMs = 0
+  for (const img of visibleImages) {
+    if (Array.isArray(img.frames) && img.frames.length > 1) {
+      const cycle = img.frames.reduce((sum, f) => sum + (Number(f.delay) > 0 ? Number(f.delay) : 100), 0)
+      if (cycle > maxGifCycleMs) maxGifCycleMs = cycle
+    }
+  }
+
+  if (maxGifCycleMs > 0) {
+    const sampled = []
+    for (let elapsed = 0; elapsed < maxGifCycleMs && sampled.length < maxFrames; elapsed += defaultStepMs) {
+      const currentImageFrames = getImageFramesAtElapsed(visibleImages, elapsed)
+      sampled.push({
+        buffer: renderPayloadToBuffer(payload, currentImageFrames, 0, 'device'),
+        delayMs: defaultStepMs
+      })
+    }
+    return sampled
+  }
+
+  const singleFrames = visibleImages.map((img) => img.frames?.[0]?.pixels || null)
+  return [{ buffer: renderPayloadToBuffer(payload, singleFrames, 0, 'device'), delayMs: 1000 }]
 }

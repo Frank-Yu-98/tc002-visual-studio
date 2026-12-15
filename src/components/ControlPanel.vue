@@ -1,9 +1,49 @@
 <template>
   <div class="control-panel">
+    <!-- 全局常驻的 App 存活时间 (duration) 设置卡片 -->
+    <div class="duration-card">
+      <div class="duration-card-left">
+        <el-icon class="duration-icon" :size="16">
+          <Timer />
+        </el-icon>
+        <div class="duration-text-group">
+          <div class="duration-title-row">
+            <span class="duration-title">App 存活时间 (duration)</span>
+            <el-tag size="small" effect="plain" :type="store.duration > 0 ? 'warning' : 'success'"
+              class="duration-badge">
+              {{ store.duration > 0 ? `${store.duration}s 后销毁` : '永久驻留' }}
+            </el-tag>
+          </div>
+          <span class="duration-desc">0 = 永久；正数到期自动销毁</span>
+        </div>
+      </div>
+
+      <div class="duration-card-right">
+        <el-input-number size="small" v-model="store.duration" :min="0" :max="86400" :step="10"
+          style="width: 92px !important;" />
+        <el-dropdown size="small" trigger="click" @command="(sec) => (store.duration = sec)">
+          <el-button size="small" plain class="quick-select-btn">
+            <span>快捷</span>
+            <el-icon class="el-icon--right">
+              <ArrowDown />
+            </el-icon>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item :command="0">0s (永久存在)</el-dropdown-item>
+              <el-dropdown-item :command="10" divided>10s 后自动销毁</el-dropdown-item>
+              <el-dropdown-item :command="30">30s 后自动销毁</el-dropdown-item>
+              <el-dropdown-item :command="60">60s 后自动销毁</el-dropdown-item>
+              <el-dropdown-item :command="300">300s (5 分钟)</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </div>
+    </div>
+
     <el-tabs v-model="activeTab" class="custom-tabs">
       <!-- 1. Text 文本列表 -->
       <el-tab-pane label="文本 (Text)" name="text" class="tab-pane-content">
-        <!-- 可收起的紧凑规范提示条 -->
         <div class="compact-notice-bar">
           <div class="notice-header" @click="showTextTip = !showTextTip">
             <div class="notice-left">
@@ -22,47 +62,6 @@
           </div>
           <div v-show="showTextTip" class="notice-body">
             渲染顺序：Image（底层）→ Text（中层）→ Draw（顶层）；支持 display 独立矩形布局、speed 独立滚动及 ℃/℉ 温度单位。
-          </div>
-        </div>
-
-        <!-- 独立的 App 存活时间 (duration) 设置卡片 -->
-        <div class="duration-card">
-          <div class="duration-card-left">
-            <el-icon class="duration-icon" :size="16">
-              <Timer />
-            </el-icon>
-            <div class="duration-text-group">
-              <div class="duration-title-row">
-                <span class="duration-title">App 存活时间 (duration)</span>
-                <el-tag size="small" effect="plain" :type="store.duration > 0 ? 'warning' : 'success'"
-                  class="duration-badge">
-                  {{ store.duration > 0 ? `${store.duration}s 后销毁` : '永久驻留' }}
-                </el-tag>
-              </div>
-              <span class="duration-desc">0 = 永久；正数到期自动销毁</span>
-            </div>
-          </div>
-
-          <div class="duration-card-right">
-            <el-input-number size="small" v-model="store.duration" :min="0" :max="86400" :step="10"
-              style="width: 92px !important;" />
-            <el-dropdown size="small" trigger="click" @command="(sec) => (store.duration = sec)">
-              <el-button size="small" plain class="quick-select-btn">
-                <span>快捷</span>
-                <el-icon class="el-icon--right">
-                  <ArrowDown />
-                </el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item :command="0">0s (永久存在)</el-dropdown-item>
-                  <el-dropdown-item :command="10" divided>10s 后自动销毁</el-dropdown-item>
-                  <el-dropdown-item :command="30">30s 后自动销毁</el-dropdown-item>
-                  <el-dropdown-item :command="60">60s 后自动销毁</el-dropdown-item>
-                  <el-dropdown-item :command="300">300s (5 分钟)</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
           </div>
         </div>
 
@@ -95,7 +94,6 @@
                   class="vis-switch" @change="(val) => handleVisibilityAutoCollapse(item.id, val)" />
                 <span class="card-title" @click="toggleCardCollapse(item.id)">#{{ idx + 1 }}</span>
 
-                <!-- 折叠状态下显示单行摘要，方便直接辨识 -->
                 <span v-if="isCardCollapsed(item.id)" class="collapsed-summary"
                   :style="{ color: item.color || '#cfd3dc' }" @click="toggleCardCollapse(item.id)">
                   "{{ item.content || '空' }}" · {{ item.fontSize }}
@@ -207,7 +205,6 @@
                 </div>
               </div>
 
-              <!-- 2.0.0+ 水平定位 -->
               <div class="form-row">
                 <div class="form-col" style="flex: 1.05;">
                   <label>水平定位 (horizontal)</label>
@@ -227,7 +224,6 @@
                 </div>
               </div>
 
-              <!-- 2.0.0+ 垂直定位 -->
               <div class="form-row">
                 <div class="form-col" style="flex: 1.05;">
                   <label>垂直定位 (vertical)</label>
@@ -377,7 +373,6 @@
             </div>
 
             <div v-show="!isCardCollapsed(item.id)" class="item-card-body">
-              <!-- dp: [x, y, color] -->
               <template v-if="item.type === 'dp'">
                 <div class="form-row">
                   <div class="form-col">
@@ -402,7 +397,6 @@
                 </div>
               </template>
 
-              <!-- dl: [x0, y0, x1, y1, color] -->
               <template v-else-if="item.type === 'dl'">
                 <div class="form-row">
                   <div class="form-col">
@@ -447,7 +441,6 @@
                 </div>
               </template>
 
-              <!-- dr / df: [x, y, w, h, color] -->
               <template v-else-if="item.type === 'dr' || item.type === 'df'">
                 <div class="form-row">
                   <div class="form-col">
@@ -484,7 +477,6 @@
                 </div>
               </template>
 
-              <!-- dc / dfc: [x, y, r, color] -->
               <template v-else-if="item.type === 'dc' || item.type === 'dfc'">
                 <div class="form-row">
                   <div class="form-col">
@@ -518,7 +510,6 @@
                 </div>
               </template>
 
-              <!-- dt: [x, y, text, color] -->
               <template v-else-if="item.type === 'dt'">
                 <div class="form-row">
                   <div class="form-col">
@@ -562,7 +553,6 @@
                 </div>
               </template>
 
-              <!-- db: [x, y, w, h, [bmp]] -->
               <template v-else-if="item.type === 'db'">
                 <div class="form-row">
                   <div class="form-col">
@@ -708,7 +698,6 @@
             </div>
 
             <div v-show="!isCardCollapsed(item.id)" class="item-card-body">
-              <!-- 图像预览信息框 -->
               <div class="image-preview-box">
                 <img :src="item.data" class="thumb-img" alt="preview" />
                 <div class="image-meta">
@@ -719,7 +708,6 @@
                 </div>
               </div>
 
-              <!-- position: [x, y] -->
               <div class="form-row" style="margin-top: 8px; margin-bottom: 0;">
                 <div class="form-col">
                   <label>绘制起点 X</label>
@@ -850,12 +838,10 @@ const snapshotUploadRef = ref(null)
 const imageUploadRef = ref(null)
 const imgLayerUploadRef = ref(null)
 
-// 顶部规范说明默认收起以节省 4K 高缩放屏纵向空间，点击可随时展开
 const showTextTip = ref(false)
 const showDrawTip = ref(false)
 const showImageTip = ref(false)
 
-// 卡片折叠状态映射（默认如果已有隐藏图层则自动折叠）
 const collapsedCards = reactive({})
 for (const item of [...store.textItems, ...store.drawItems, ...store.imageItems]) {
   if (item && item.visible === false) {
@@ -869,7 +855,6 @@ const toggleCardCollapse = (id) => {
   collapsedCards[id] = !collapsedCards[id]
 }
 
-// 切换显示/隐藏开关时联动：隐藏即自动折叠，重新显示时自动展开
 const handleVisibilityAutoCollapse = (id, isVisible) => {
   collapsedCards[id] = !isVisible
 }
@@ -885,8 +870,6 @@ const setAllDrawCollapsed = (collapsed) => {
     collapsedCards[item.id] = collapsed
   }
 }
-
-
 
 const getHiddenLayerCount = (snap) => {
   const ws = snap?.workspace
@@ -1220,7 +1203,6 @@ const triggerBlobDownload = (dataStr, fileName) => {
 
 const handleDownloadSingleSnapshot = (snap) => {
   try {
-    // 导出完整快照工程结构（包含 data 硬件载荷 + workspace 完整显隐图层状态）
     const exportPayload = {
       name: snap.name,
       data: snap.data || {},
@@ -1262,7 +1244,6 @@ const handleImportSnapshotFile = (file) => {
     try {
       const parsed = JSON.parse(e.target.result)
       if (Array.isArray(parsed)) {
-        // 1. 全部快照备份数组
         let count = 0
         parsed.forEach((item) => {
           if (item && (item.data || item.workspace)) {
@@ -1277,7 +1258,6 @@ const handleImportSnapshotFile = (file) => {
         })
         ElMessage.success(`成功导入 ${count} 个快照方案`)
       } else if (parsed && parsed.workspace) {
-        // 2. 单个完整草稿快照文件（含 workspace 隐藏图层）
         const fallbackName = rawFile.name.replace(/\.[^/.]+$/, '') || '导入快照'
         const importedSnap = {
           id: Date.now() + Math.random(),
@@ -1306,7 +1286,6 @@ const handleImportSnapshotFile = (file) => {
             }
           })
       } else if (parsed && (parsed.text || parsed.draw || parsed.image || parsed.duration !== undefined)) {
-        // 3. 标准 TC002 纯协议 Payload JSON
         ElMessageBox.confirm(
           '检测到该文件为标准 TC002 Payload 配置，是否直接将其载入当前工作区并保存为新快照？',
           '导入配置',
@@ -1368,82 +1347,6 @@ const handleLoadBuiltinTemplate = async (tpl) => {
   overflow: hidden;
 }
 
-.custom-tabs {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-:deep(.el-tabs__content) {
-  flex: 1;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-:deep(.el-tabs__header) {
-  margin-bottom: 10px;
-  flex-shrink: 0;
-}
-
-.tab-pane-content {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-/* 可收起的紧凑规范提示栏 */
-.compact-notice-bar {
-  background-color: #161824;
-  border: 1px solid #25283d;
-  border-radius: 6px;
-  padding: 6px 10px;
-  margin-bottom: 8px;
-  flex-shrink: 0;
-}
-
-.notice-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  cursor: pointer;
-  user-select: none;
-}
-
-.notice-left {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.notice-icon {
-  color: #7b89b8;
-  font-size: 14px;
-}
-
-.notice-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: #cbd3e8;
-}
-
-.notice-toggle-btn {
-  padding: 0 !important;
-  height: auto !important;
-  font-size: 11px !important;
-  color: #8c93a4 !important;
-}
-
-.notice-body {
-  font-size: 11px;
-  color: #9297a8;
-  line-height: 1.45;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed #25283d;
-}
-
-/* 独立的 App 存活时间卡片 */
 .duration-card {
   display: flex;
   justify-content: space-between;
@@ -1453,7 +1356,7 @@ const handleLoadBuiltinTemplate = async (tpl) => {
   border: 1px solid #2a2f42;
   border-radius: 6px;
   padding: 8px 10px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   flex-shrink: 0;
   transition: border-color 0.2s;
 }
@@ -1519,6 +1422,82 @@ const handleLoadBuiltinTemplate = async (tpl) => {
   padding: 0 8px !important;
   height: 24px !important;
   font-size: 11px !important;
+}
+
+.custom-tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+:deep(.el-tabs__content) {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+:deep(.el-tabs__header) {
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.tab-pane-content {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.compact-notice-bar {
+  background-color: #161824;
+  border: 1px solid #25283d;
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.notice-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.notice-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notice-icon {
+  color: #7b89b8;
+  font-size: 14px;
+}
+
+.notice-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #cbd3e8;
+}
+
+.notice-toggle-btn {
+  padding: 0 !important;
+  height: auto !important;
+  font-size: 11px !important;
+  color: #8c93a4 !important;
+}
+
+.notice-body {
+  font-size: 11px;
+  color: #9297a8;
+  line-height: 1.45;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed #25283d;
 }
 
 .snapshot-storage-tip {

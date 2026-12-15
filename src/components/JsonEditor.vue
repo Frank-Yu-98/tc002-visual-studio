@@ -494,6 +494,42 @@ const replaceEditorContent = (newText) => {
   isApplyingExternal = false
 }
 
+// 兼容内网非 HTTPS 环境的通用剪贴板写入方法
+const copyTextToClipboard = async (text) => {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return
+    } catch {
+      // 某些局域网/浏览器策略下仍可能拒绝，继续走 execCommand 降级
+    }
+  }
+
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.top = '-9999px'
+  textarea.style.left = '-9999px'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+
+  textarea.focus()
+  textarea.select()
+  textarea.setSelectionRange(0, text.length)
+
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } finally {
+    document.body.removeChild(textarea)
+  }
+
+  if (!ok) {
+    throw new Error('浏览器未允许复制操作')
+  }
+}
+
 // Custom App 列表状态
 const APP_HISTORY_KEY = 'ulanzi_app_name_history'
 const loadAppHistory = () => {
@@ -732,9 +768,13 @@ const handleClearAll = () => {
   }).catch(() => {})
 }
 
-const handleCopy = () => {
-  navigator.clipboard.writeText(store.jsonString)
-  ElMessage.success('完整 JSON 已成功复制到剪贴板')
+const handleCopy = async () => {
+  try {
+    await copyTextToClipboard(store.jsonString || '{}')
+    ElMessage.success('完整 JSON 已成功复制到剪贴板')
+  } catch (err) {
+    ElMessage.error(`复制失败: ${err.message}`)
+  }
 }
 
 const formatDateTimeStamp = () => {

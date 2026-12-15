@@ -6,7 +6,7 @@
       <!-- 顶部黑色横杆 -->
       <div class="top-bar-black"></div>
 
-      <!-- 主体外壳 -->
+      <!-- 主体外壳（发光紧贴真实机身边界） -->
       <div class="device-body">
         <!-- 左侧红色侧键 -->
         <div class="left-red-button"></div>
@@ -29,17 +29,19 @@
 
 <style scoped>
 .hardware-stage {
-  display: flex;
+  display: inline-flex;
   justify-content: center;
   align-items: center;
   padding-top: 25px;
   user-select: none;
+  box-sizing: border-box;
 }
 
 .device-container {
   position: relative;
-  width: 100%;
-  max-width: 680px;
+  width: 680px;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .top-knob-orange {
@@ -88,11 +90,16 @@
 .device-body {
   position: relative;
   width: 100%;
+  box-sizing: border-box;
   background: #0f1013;
   border: 4.5px solid #d4d7dc;
   border-radius: 8px;
   padding: 14px 16px 8px 16px;
-  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.8), inset 0 0 0 1.5px #26272e;
+  box-shadow:
+    0 20px 45px rgba(0, 0, 0, 0.85),
+    0 0 42px rgba(0, 242, 255, 0.08),
+    0 0 80px rgba(0, 255, 102, 0.04),
+    inset 0 0 0 1.5px #26272e;
   z-index: 2;
 }
 

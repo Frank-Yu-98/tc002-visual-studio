@@ -21,15 +21,19 @@
               使用引导
             </el-button>
 
-            <el-dropdown size="small" @command="handleExportPng">
-              <el-button size="small" type="primary" plain :icon="Picture">
-                导出 PNG 贴图
+            <el-dropdown size="small" @command="handleExportMedia" :disabled="isExporting">
+              <el-button size="small" type="primary" plain :icon="Picture" :loading="isExporting">
+                {{ isExporting ? '正在生成...' : '导出画面 / 动图' }}
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item command="1">原尺寸 52 × 16 (1x 物理像素)</el-dropdown-item>
-                  <el-dropdown-item command="16">高清贴图 832 × 256 (16x 纯净硬边)</el-dropdown-item>
-                  <el-dropdown-item command="32">超清贴图 1664 × 512 (32x 纯净硬边)</el-dropdown-item>
+                  <el-dropdown-item command="png:1">静态 PNG · 原尺寸 52 × 16 (1x)</el-dropdown-item>
+                  <el-dropdown-item command="png:16">静态 PNG · 高清贴图 832 × 256 (16x)</el-dropdown-item>
+                  <el-dropdown-item command="png:32">静态 PNG · 超清贴图 1664 × 512 (32x)</el-dropdown-item>
+                  <el-dropdown-item divided command="gif:16">动态 GIF · 高清预览动图 (16x · 20FPS)</el-dropdown-item>
+                  <el-dropdown-item command="gif:1">动态 GIF · 原始像素动图 (52×16 · 1x)</el-dropdown-item>
+                  <el-dropdown-item divided command="seq:16">动态 PNG 序列 · ZIP 打包 (16x · 20FPS)</el-dropdown-item>
+                  <el-dropdown-item command="seq:1">动态 PNG 序列 · ZIP 打包 (52×16 · 1x)</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
@@ -192,16 +196,19 @@
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Picture, Compass } from '@element-plus/icons-vue'
+import JSZip from 'jszip'
 import DeviceFrame from './components/DeviceFrame.vue'
 import DeviceCanvas from './components/DeviceCanvas.vue'
 import ControlPanel from './components/ControlPanel.vue'
 import JsonEditor from './components/JsonEditor.vue'
 import { useDeviceStore } from './stores/deviceStore.js'
-import { renderPayloadToBuffer, exportBufferToPng } from './utils/drawEngine.js'
+import { renderPayloadToBuffer, exportBufferToPng, sampleAnimationFrames } from './utils/drawEngine.js'
+import { encodeFramesToGifBlob } from './utils/gifEncoder.js'
 
 const store = useDeviceStore()
 const currentCoord = ref(null)
 const selectedCoord = ref(null)
+const isExporting = ref(false)
 const quickPalette = ['#FFFFFF', '#FF0055', '#FF9900', '#00FF66', '#00F2FF', '#000000']
 
 const TOUR_STORAGE_KEY = 'ulanzi_tc002_tour_done'
@@ -346,24 +353,86 @@ const formatDateTimeStamp = () => {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
 }
 
-const handleExportPng = (scaleStr) => {
+const triggerDownloadBlob = (blob, fileName) => {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
+
+const handleExportMedia = async (cmd) => {
+  if (isExporting.value) return
+  isExporting.value = true
+
   try {
+    const [type, scaleStr] = cmd.split(':')
     const scale = parseInt(scaleStr, 10) || 16
-    const dataUrl = exportBufferToPng(activeBuffer.value, scale)
     const timeStamp = formatDateTimeStamp()
     const sizeDesc = `${52 * scale}x${16 * scale}`
-    const fileName = `${store.appName || 'tc002'}_${sizeDesc}_${timeStamp}.png`
+    const baseName = `${store.appName || 'tc002'}_${sizeDesc}_${timeStamp}`
 
-    const link = document.createElement('a')
-    link.href = dataUrl
-    link.download = fileName
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    // 1. 静态单帧 PNG
+    if (type === 'png') {
+      const dataUrl = exportBufferToPng(activeBuffer.value, scale)
+      const fileName = `${baseName}.png`
+      const link = document.createElement('a')
+      link.href = dataUrl
+      link.download = fileName
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
 
-    ElMessage.success(`已导出纯净点阵贴图 (${sizeDesc}): ${fileName}`)
+      ElMessage.success(`已导出纯净点阵贴图 (${sizeDesc}): ${fileName}`)
+      return
+    }
+
+    // 让浏览器先渲染 loading 状态再执行同步帧采样与编码
+    await new Promise((resolve) => setTimeout(resolve, 30))
+
+    // 2. 采样完整一轮动画帧序列
+    const frames = sampleAnimationFrames(store.payloadObject, store.imageItems, 50, 200)
+
+    if (type === 'gif') {
+      const gifBlob = encodeFramesToGifBlob(frames, scale)
+      const fileName = `${baseName}.gif`
+      triggerDownloadBlob(gifBlob, fileName)
+      ElMessage.success(`已导出动态 GIF (${frames.length} 帧, ${sizeDesc}): ${fileName}`)
+    } else if (type === 'seq') {
+      const zip = new JSZip()
+      frames.forEach((f, idx) => {
+        const dataUrl = exportBufferToPng(f.buffer, scale)
+        const base64Data = dataUrl.split(',')[1]
+        const frameNum = String(idx + 1).padStart(3, '0')
+        zip.file(`frame_${frameNum}.png`, base64Data, { base64: true })
+      })
+      zip.file(
+        'manifest.json',
+        JSON.stringify(
+          {
+            appName: store.appName || 'tc002',
+            width: 52 * scale,
+            height: 16 * scale,
+            scale,
+            frameCount: frames.length,
+            defaultIntervalMs: 50
+          },
+          null,
+          2
+        )
+      )
+      const zipBlob = await zip.generateAsync({ type: 'blob' })
+      const fileName = `${baseName}_frames.zip`
+      triggerDownloadBlob(zipBlob, fileName)
+      ElMessage.success(`已导出 PNG 序列 ZIP (${frames.length} 帧, ${sizeDesc}): ${fileName}`)
+    }
   } catch (err) {
-    ElMessage.error(`导出图片失败: ${err.message}`)
+    ElMessage.error(`导出失败: ${err.message}`)
+  } finally {
+    isExporting.value = false
   }
 }
 

@@ -45,11 +45,45 @@ export async function pushCustomApp(ip, appName, payload) {
   })
 }
 
-export async function switchCustomApp(ip, appName) {
-  const url = `http://${ip}/api/switchDiyApp?name=${encodeURIComponent(appName)}`
-  return await sendDeviceRequest(url, {
-    method: 'POST'
-  })
+export async function switchCustomApp(ip, appName, timeoutMs = 4000) {
+  const apiPath = `api/switchDiyApp?name=${encodeURIComponent(appName)}`
+  const useProxy = window.location.protocol === 'http:' || window.location.protocol === 'https:'
+
+  if (!useProxy) {
+    return await sendDeviceRequest(`http://${ip}/${apiPath}`, { method: 'POST' }, timeoutMs)
+  }
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+
+  try {
+    const res = await fetch(`/device-proxy/${ip}/${apiPath}`, {
+      method: 'POST',
+      signal: controller.signal
+    })
+    clearTimeout(timer)
+
+    const text = await res.text()
+    const trimmed = text.trim()
+
+    if (res.status === 404) {
+      throw new Error(`设备中不存在应用 "${appName}" (HTTP 404)，请先推送该应用或检查名称`)
+    }
+    if (!res.ok) {
+      throw new Error(`切换失败 (HTTP ${res.status})${trimmed ? `: ${trimmed}` : ''}`)
+    }
+    if (trimmed.startsWith('<!doctype') || trimmed.startsWith('<html')) {
+      throw new Error('反代路径 (/device-proxy/) 未生效，网关返回了 HTML 页面，请检查 Nginx 代理规则')
+    }
+
+    return { success: true, code: res.status, raw: trimmed }
+  } catch (err) {
+    clearTimeout(timer)
+    if (err.name === 'AbortError') {
+      throw new Error(`连接超时: 设备未响应 (${timeoutMs / 1000}s)`)
+    }
+    throw err
+  }
 }
 
 export async function setBrightness(ip, value) {
