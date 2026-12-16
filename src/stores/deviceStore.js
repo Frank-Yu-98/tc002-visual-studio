@@ -538,15 +538,37 @@ const updateDeviceStateInfo = (stateObj) => {
         textItems.value = []
       }
 
+      if (Array.isArray(obj.draw)) {
+        drawItems.value = obj.draw.slice(0, 32).map((d, idx) => {
+          const type = Object.keys(d)[0]
+          const rawParams = Array.isArray(d[type]) ? [...d[type]] : []
+
+          if (type === 'db' && Array.isArray(rawParams[4])) {
+            rawParams[4] = rawParams[4].map(toUint24Color)
+          } else if (type === 'dt' && typeof rawParams[2] === 'string') {
+            rawParams[2] = sanitizeAllowedText(rawParams[2])
+          }
+
+          return {
+            id: drawItems.value[idx]?.id ?? (Date.now() + 1000 + idx),
+            visible: true,
+            type,
+            params: rawParams
+          }
+        })
+      } else if (obj.draw === undefined) {
+        drawItems.value = []
+      }
+
       if (Array.isArray(obj.image)) {
         const existingMap = new Map(imageItems.value.map((item) => [item.data, item]))
         const nextImages = []
 
         for (let idx = 0; idx < obj.image.length; idx++) {
           const imgObj = obj.image[idx]
-          if (!imgObj.data) continue
+          if (!imgObj || !imgObj.data) continue
 
-          const pos = Array.isArray(imgObj.position) ? imgObj.position : [0, 0]
+          const pos = Array.isArray(imgObj.position) ? [...imgObj.position] : [0, 0]
           const cached = existingMap.get(imgObj.data)
 
           if (cached && Array.isArray(cached.frames) && cached.frames.length > 0) {
@@ -577,35 +599,17 @@ const updateDeviceStateInfo = (stateObj) => {
               data: imgObj.data,
               frames: decoded.frames
             })
-          } catch { }
+          } catch (err) {
+            console.warn('导入图像解码失败:', err)
+          }
         }
         imageItems.value = nextImages
       } else if (obj.image === undefined) {
         imageItems.value = []
       }
-
-      if (Array.isArray(obj.draw)) {
-        drawItems.value = obj.draw.slice(0, 32).map((d, idx) => {
-          const type = Object.keys(d)[0]
-          const rawParams = Array.isArray(d[type]) ? [...d[type]] : []
-
-          if (type === 'db' && Array.isArray(rawParams[4])) {
-            rawParams[4] = rawParams[4].map(toUint24Color)
-          } else if (type === 'dt' && typeof rawParams[2] === 'string') {
-            rawParams[2] = sanitizeAllowedText(rawParams[2])
-          }
-
-          return {
-            id: drawItems.value[idx]?.id ?? (Date.now() + 1000 + idx),
-            visible: true,
-            type,
-            params: rawParams
-          }
-        })
-      } else if (obj.draw === undefined) {
-        drawItems.value = []
-      }
-    } catch { }
+    } catch (err) {
+      console.warn('JSON 解析失败:', err)
+    }
   }
 
   const addImageItem = (imagePayload) => {

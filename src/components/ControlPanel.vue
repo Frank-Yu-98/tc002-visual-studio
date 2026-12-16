@@ -1240,7 +1240,7 @@ const handleImportSnapshotFile = (file) => {
   if (!rawFile) return
 
   const reader = new FileReader()
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
     try {
       const parsed = JSON.parse(e.target.result)
       if (Array.isArray(parsed)) {
@@ -1296,16 +1296,25 @@ const handleImportSnapshotFile = (file) => {
             type: 'info'
           }
         )
-          .then(() => {
-            store.updateFromJson(JSON.stringify(parsed))
+          .then(async () => {
+            await store.updateFromJson(JSON.stringify(parsed))
             const name = rawFile.name.replace(/\.[^/.]+$/, '') || '导入方案'
             store.saveSnapshot(name)
+            for (const item of [...store.textItems, ...store.drawItems, ...store.imageItems]) {
+              if (item) {
+                collapsedCards[item.id] = item.visible === false
+              }
+            }
             ElMessage.success('已载入当前工作区并成功保存为快照')
           })
           .catch((action) => {
             if (action === 'cancel') {
               const name = rawFile.name.replace(/\.[^/.]+$/, '') || '导入方案'
-              store.saveSnapshot(name)
+              store.snapshots.push({
+                id: Date.now() + Math.random(),
+                name,
+                data: JSON.parse(JSON.stringify(parsed))
+              })
               ElMessage.success('已存入草稿快照列表')
             }
           })
