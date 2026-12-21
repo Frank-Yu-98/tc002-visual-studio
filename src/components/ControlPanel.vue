@@ -762,6 +762,36 @@
           </div>
         </div>
 
+        <div class="timeline-export-bar">
+          <div class="timeline-export-left">
+            <span class="timeline-export-title">时间轴批量导出 (ZIP)</span>
+            <el-select v-model="timelineExportScale" size="small" style="width: 140px !important;"
+              :disabled="isExportingTimeline">
+              <el-option label="1× (52×16)" :value="1" />
+              <el-option label="8× (416×128)" :value="8" />
+              <el-option label="16× (832×256)" :value="16" />
+            </el-select>
+          </div>
+
+          <el-upload ref="timelineUploadRef" action="#" :auto-upload="false" :show-file-list="false"
+            accept=".json,application/json" :disabled="isExportingTimeline"
+            :on-change="handleImportTimelineAndExport" class="snapshot-uploader-wrapper">
+            <el-button size="small" type="success" plain :loading="isExportingTimeline">
+              {{ isExportingTimeline ? '渲染中...' : '导入 timeline.json' }}
+            </el-button>
+          </el-upload>
+        </div>
+
+        <div v-if="isExportingTimeline" class="timeline-progress-box">
+          <el-progress
+            :percentage="timelineProgress.total ? Math.round((timelineProgress.current / timelineProgress.total) * 100) : 0"
+            :stroke-width="6"
+          />
+          <div class="timeline-progress-text">
+            {{ timelineProgress.current }} / {{ timelineProgress.total }} · {{ timelineProgress.fileName }}
+          </div>
+        </div>
+
         <div class="scroll-area">
           <div class="section-sub-label">我的草稿快照 ({{ store.snapshots.length }})</div>
           <div v-for="(snap, idx) in store.snapshots" :key="snap.id" class="item-card snapshot-card">
@@ -831,16 +861,26 @@ import {
 import { useDeviceStore, stringifyCompact, sanitizeAllowedText } from '../stores/deviceStore.js'
 import { decodeImageDataUrl } from '../utils/imageDecoder.js'
 import { PRESETS_8X8, BUILTIN_TEMPLATES } from '../utils/pixelPresets.js'
+import { exportTimelineToZip } from '../utils/timelineExporter.js'
 
 const store = useDeviceStore()
 const activeTab = ref('text')
 const snapshotUploadRef = ref(null)
+const timelineUploadRef = ref(null)
 const imageUploadRef = ref(null)
 const imgLayerUploadRef = ref(null)
 
 const showTextTip = ref(false)
 const showDrawTip = ref(false)
 const showImageTip = ref(false)
+
+const timelineExportScale = ref(16)
+const isExportingTimeline = ref(false)
+const timelineProgress = reactive({
+  current: 0,
+  total: 0,
+  fileName: ''
+})
 
 const collapsedCards = reactive({})
 for (const item of [...store.textItems, ...store.drawItems, ...store.imageItems]) {
@@ -1189,8 +1229,8 @@ const formatDateTimeStamp = () => {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
 }
 
-const triggerBlobDownload = (dataStr, fileName) => {
-  const blob = new Blob([dataStr], { type: 'application/json;charset=utf-8' })
+const triggerBlobDownload = (blobOrStr, fileName, mimeType = 'application/json;charset=utf-8') => {
+  const blob = blobOrStr instanceof Blob ? blobOrStr : new Blob([blobOrStr], { type: mimeType })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -1232,6 +1272,49 @@ const handleExportAllSnapshots = () => {
     ElMessage.success(`已导出全部 ${store.snapshots.length} 个快照方案`)
   } catch (err) {
     ElMessage.error(`导出失败: ${err.message}`)
+  }
+}
+
+const handleImportTimelineAndExport = async (file) => {
+  const rawFile = file.raw || file
+  if (!rawFile || isExportingTimeline.value) return
+
+  isExportingTimeline.value = true
+  timelineProgress.current = 0
+  timelineProgress.total = 0
+  timelineProgress.fileName = ''
+
+  try {
+    const text = await rawFile.text()
+    const parsed = JSON.parse(text)
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      throw new Error('文件需为非空的 timeline 数组')
+    }
+
+    timelineProgress.total = parsed.length
+
+    const blob = await exportTimelineToZip(parsed, {
+      scale: timelineExportScale.value,
+      includeManifest: true,
+      onProgress: (current, total, fileName) => {
+        timelineProgress.current = current
+        timelineProgress.total = total
+        timelineProgress.fileName = fileName
+      }
+    })
+
+    const baseName = rawFile.name.replace(/\.json$/i, '') || 'timeline'
+    const zipName = `${baseName}_${timelineExportScale.value}x_${formatDateTimeStamp()}.zip`
+    triggerBlobDownload(blob, zipName, 'application/zip')
+
+    ElMessage.success(`已导出 ${parsed.length} 帧序列压缩包: ${zipName}`)
+  } catch (err) {
+    ElMessage.error(`时间轴导出失败: ${err.message}`)
+  } finally {
+    isExportingTimeline.value = false
+    if (timelineUploadRef.value) {
+      timelineUploadRef.value.clearFiles()
+    }
   }
 }
 
@@ -1592,6 +1675,52 @@ const handleLoadBuiltinTemplate = async (tpl) => {
   display: inline-flex;
   align-items: center;
   line-height: 1;
+}
+
+.timeline-export-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: #14161f;
+  border: 1px solid #272c3d;
+  border-radius: 6px;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.timeline-export-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.timeline-export-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #cfd3dc;
+  white-space: nowrap;
+}
+
+.timeline-progress-box {
+  background: #12131a;
+  border: 1px solid #262b3b;
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.timeline-progress-text {
+  margin-top: 4px;
+  font-size: 10px;
+  color: #8c93a4;
+  font-family: monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .draw-actions {
