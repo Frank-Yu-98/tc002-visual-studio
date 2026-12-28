@@ -18,15 +18,6 @@
             </div>
 
             <div class="header-right-tools">
-              <el-select :model-value="currentLocale" size="small" style="width: 112px;" @change="handleLocaleChange">
-                <el-option v-for="item in SUPPORTED_LOCALES" :key="item.value" :label="item.label"
-                  :value="item.value" />
-              </el-select>
-
-              <el-button size="small" plain :icon="Compass" @click="startTour">
-                {{ t('app.tour') }}
-              </el-button>
-
               <el-dropdown size="small" @command="handleExportMedia" :disabled="isExporting">
                 <el-button size="small" type="primary" plain :icon="Picture" :loading="isExporting">
                   {{ isExporting ? t('app.exporting') : t('app.exportMedia') }}
@@ -44,7 +35,29 @@
                 </template>
               </el-dropdown>
 
-              <el-tag size="small" effect="dark" type="info" class="version-tag">
+              <el-button size="small" plain :icon="Compass" @click="startTour">
+                {{ t('app.tour') }}
+              </el-button>
+
+              <el-dropdown size="small" trigger="hover" @command="handleLocaleChange">
+                <el-button size="small" plain class="lang-icon-btn" :title="currentLocaleLabel"
+                  :aria-label="currentLocaleLabel">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+                    <path
+                      d="M12.87 15.07l-2.54-2.51.03-.03A17.52 17.52 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z" />
+                  </svg>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item v-for="item in SUPPORTED_LOCALES" :key="item.value" :command="item.value"
+                      :class="{ 'is-active-locale': item.value === currentLocale }">
+                      {{ item.label }}
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+
+              <el-tag size="small" effect="plain" type="info" class="version-tag">
                 {{ t('app.versionTag') }}
               </el-tag>
             </div>
@@ -164,6 +177,10 @@ const quickPalette = ['#FFFFFF', '#FF0055', '#FF9900', '#00FF66', '#00F2FF', '#0
 const TOUR_STORAGE_KEY = 'ulanzi_tc002_tour_done'
 const tourOpen = ref(false)
 const tourStep1Ref = ref(null)
+
+const currentLocaleLabel = computed(() => {
+  return SUPPORTED_LOCALES.find((item) => item.value === currentLocale.value)?.label || 'Language'
+})
 
 const handleLocaleChange = (locale) => {
   setLocale(locale, 'app.title')
@@ -482,8 +499,24 @@ const onSelectCoord = (coord) => {
 }
 </script>
 
-<!-- 全局暗黑细滚动条与 Tooltip 高对比度样式 -->
+<!-- 全局无衬线字体、暗黑细滚动条与 Tooltip 高对比度样式 -->
 <style>
+:root {
+  --el-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
+}
+
+html,
+body,
+#app,
+button,
+input,
+select,
+textarea {
+  font-family: var(--el-font-family);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 * {
   scrollbar-width: thin;
   scrollbar-color: #2b2d3a transparent;
@@ -547,6 +580,13 @@ const onSelectCoord = (coord) => {
 .el-tour__description {
   color: #a8b0c4 !important;
   line-height: 1.6 !important;
+}
+
+.el-dropdown-menu__item.is-active-locale,
+.el-dropdown-menu__item.is-active-locale:hover {
+  color: #00f2ff !important;
+  font-weight: 600 !important;
+  background-color: rgba(0, 242, 255, 0.1) !important;
 }
 </style>
 
@@ -642,9 +682,21 @@ const onSelectCoord = (coord) => {
   gap: 10px;
 }
 
+.lang-icon-btn {
+  width: 30px;
+  height: 24px;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .version-tag {
   font-family: monospace;
   font-size: 11px;
+  color: #e2e8f0 !important;
+  background-color: rgba(148, 163, 184, 0.14) !important;
+  border-color: rgba(148, 163, 184, 0.35) !important;
 }
 
 .preview-stage {
