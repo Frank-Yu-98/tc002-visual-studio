@@ -25,3 +25,6 @@ dist-ssr
 
 deploy.sh
 docker-compose.yml
+
+zh-audit.mjs
+zh-audit.txt

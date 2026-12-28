@@ -3,8 +3,8 @@
  * 内置纯 JS GIF87a/89a 二进制解码器（支持局域网 HTTP 非安全上下文），PNG / JPEG 走离屏 Canvas 提取
  * 严格遵循 TC002 2.0.0+ 协议：不缩放、左上角对齐、PNG 透明区域跳过绘制保留底层内容
  */
+import { t } from '../i18n/index.js'
 
-// 将 CanvasRenderingContext2D 提取为二维颜色矩阵 (#RRGGBB 或 null)
 function extractBufferFromCtx(ctx, w, h) {
   const imgData = ctx.getImageData(0, 0, w, h).data
   const pixels = Array.from({ length: h }, () => Array(w).fill(null))
@@ -17,7 +17,6 @@ function extractBufferFromCtx(ctx, w, h) {
       const blue = imgData[idx + 2]
       const alpha = imgData[idx + 3]
 
-      // 2.0.0+ 规范：PNG 透明区域跳过绘制，保留此前已绘制的内容
       if (alpha < 128) {
         pixels[r][c] = null
       } else {
@@ -33,7 +32,6 @@ function extractBufferFromCtx(ctx, w, h) {
   return pixels
 }
 
-// 解析静态图片 (PNG / JPEG)
 function decodeStaticImage(dataUrl) {
   return new Promise((resolve, reject) => {
     const img = new Image()
@@ -41,7 +39,7 @@ function decodeStaticImage(dataUrl) {
       const w = img.naturalWidth || img.width
       const h = img.naturalHeight || img.height
       if (w > 512 || h > 512) {
-        reject(new Error(`静态图尺寸 (${w}×${h}) 超出官方上限 512×512`))
+        reject(new Error(t('decoder.msg.staticTooLarge', { w, h })))
         return
       }
 
@@ -66,15 +64,14 @@ function decodeStaticImage(dataUrl) {
         frames: [{ pixels: framePixels, delay: 1000 }]
       })
     }
-    img.onerror = () => reject(new Error('无法解码该静态图像'))
+    img.onerror = () => reject(new Error(t('decoder.msg.staticDecodeFailed')))
     img.src = dataUrl
   })
 }
 
-// DataURL 转 Uint8Array
 function dataUrlToUint8Array(dataUrl) {
   const commaIdx = dataUrl.indexOf(',')
-  if (commaIdx === -1) throw new Error('无效的 Data URL')
+  if (commaIdx === -1) throw new Error(t('decoder.msg.invalidDataUrl'))
   const meta = dataUrl.slice(0, commaIdx)
   const body = dataUrl.slice(commaIdx + 1)
   if (meta.includes(';base64')) {
@@ -93,7 +90,6 @@ function dataUrlToUint8Array(dataUrl) {
   return bytes
 }
 
-// GIF LZW 变长码解码
 function decodeGifLzw(minCodeSize, data, expectedPixels) {
   const clearCode = 1 << minCodeSize
   const eoiCode = clearCode + 1
@@ -176,24 +172,23 @@ function decodeGifLzw(minCodeSize, data, expectedPixels) {
   return out
 }
 
-// 纯 JS 解析 GIF87a / GIF89a 全部帧（不受局域网 HTTP 非安全上下文限制）
 function decodeGifWithPureJs(dataUrl) {
   const bytes = dataUrlToUint8Array(dataUrl)
   let pos = 0
 
   const header = String.fromCharCode(...bytes.slice(0, 6))
   if (header !== 'GIF87a' && header !== 'GIF89a') {
-    throw new Error('非标准 GIF 文件头')
+    throw new Error(t('decoder.msg.invalidGifHeader'))
   }
   pos += 6
 
   const screenW = bytes[pos] | (bytes[pos + 1] << 8)
   const screenH = bytes[pos + 2] | (bytes[pos + 3] << 8)
   const packed = bytes[pos + 4]
-  pos += 7 // 跳过 bgColorIndex 与 pixelAspectRatio
+  pos += 7
 
   if (screenW > 256 || screenH > 256) {
-    throw new Error(`GIF 尺寸 (${screenW}×${screenH}) 超出官方上限 256×256`)
+    throw new Error(t('decoder.msg.gifTooLarge', { w: screenW, h: screenH }))
   }
 
   const hasGct = (packed & 0x80) !== 0
@@ -207,7 +202,6 @@ function decodeGifWithPureJs(dataUrl) {
   const cropW = Math.min(screenW, 52)
   const cropH = Math.min(screenH, 16)
 
-  // 合成画布（RGBA，支持多帧叠加与 disposal 处置）
   const composite = new Uint8ClampedArray(screenW * screenH * 4)
   const frames = []
 
@@ -237,13 +231,11 @@ function decodeGifWithPureJs(dataUrl) {
 
   while (pos < bytes.length) {
     const blockId = bytes[pos++]
-    if (blockId === 0x3b) break // Trailer
+    if (blockId === 0x3b) break
 
     if (blockId === 0x21) {
-      // Extension
       const label = bytes[pos++]
       if (label === 0xf9) {
-        // Graphic Control Extension
         const blockSize = bytes[pos++]
         if (blockSize >= 4) {
           const gcePacked = bytes[pos]
@@ -262,7 +254,6 @@ function decodeGifWithPureJs(dataUrl) {
     }
 
     if (blockId === 0x2c) {
-      // Image Descriptor
       const left = bytes[pos] | (bytes[pos + 1] << 8)
       const top = bytes[pos + 2] | (bytes[pos + 3] << 8)
       const width = bytes[pos + 4] | (bytes[pos + 5] << 8)
@@ -284,10 +275,8 @@ function decodeGifWithPureJs(dataUrl) {
       const compressedData = readSubBlocks()
       const indexStream = decodeGifLzw(lzwMinCodeSize, compressedData, width * height)
 
-      // 若处置方式为 3（恢复至上一帧），先备份合成画布
       const prevSnapshot = gceDisposal === 3 ? new Uint8ClampedArray(composite) : null
 
-      // 处理隔行扫描行映射
       const rowOrder = new Int32Array(height)
       if (!interlaced) {
         for (let y = 0; y < height; y++) rowOrder[y] = y
@@ -318,7 +307,6 @@ function decodeGifWithPureJs(dataUrl) {
         }
       }
 
-      // 裁切输出当前帧前 52x16
       const framePixels = Array.from({ length: cropH }, () => Array(cropW).fill(null))
       for (let r = 0; r < cropH; r++) {
         for (let c = 0; c < cropW; c++) {
@@ -335,12 +323,10 @@ function decodeGifWithPureJs(dataUrl) {
 
       frames.push({ pixels: framePixels, delay: gceDelayMs })
       if (frames.length > 50) {
-        throw new Error(`GIF 帧数超出官方上限 50 帧`)
+        throw new Error(t('decoder.msg.gifFramesExceeded'))
       }
 
-      // 执行帧处置动作
       if (gceDisposal === 2) {
-        // 恢复背景透明
         for (let sy = 0; sy < height; sy++) {
           const dy = top + sy
           if (dy < 0 || dy >= screenH) continue
@@ -355,7 +341,6 @@ function decodeGifWithPureJs(dataUrl) {
         composite.set(prevSnapshot)
       }
 
-      // 重置当前帧 GCE 参数
       gceDelayMs = 100
       gceDisposal = 0
       gceTransparentIdx = -1
@@ -363,7 +348,7 @@ function decodeGifWithPureJs(dataUrl) {
   }
 
   if (frames.length === 0) {
-    throw new Error('GIF 中未解析到有效图像帧')
+    throw new Error(t('decoder.msg.gifNoFrames'))
   }
 
   return {
@@ -376,12 +361,9 @@ function decodeGifWithPureJs(dataUrl) {
   }
 }
 
-/**
- * 统一解析入口：根据 DataURL 自动分流 PNG / JPEG / GIF
- */
 export async function decodeImageDataUrl(dataUrl) {
   if (!dataUrl || typeof dataUrl !== 'string') {
-    throw new Error('无效的图像 Data URL')
+    throw new Error(t('decoder.msg.invalidImageDataUrl'))
   }
   const isGif = dataUrl.startsWith('data:image/gif')
   if (isGif) {

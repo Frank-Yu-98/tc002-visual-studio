@@ -1,5 +1,6 @@
 import JSZip from 'jszip'
 import { renderPayloadToBuffer, exportBufferToPng } from './drawEngine.js'
+import { t } from '../i18n/index.js'
 
 function dataUrlToUint8Array(dataUrl) {
   const base64 = dataUrl.split(',')[1] || ''
@@ -20,7 +21,7 @@ export async function exportTimelineToZip(timelineItems, options = {}) {
   const { scale = 16, includeManifest = true, onProgress } = options
 
   if (!Array.isArray(timelineItems) || timelineItems.length === 0) {
-    throw new Error('时间轴 JSON 为空或不是数组')
+    throw new Error(t('exporter.msg.emptyTimeline'))
   }
 
   const zip = new JSZip()
@@ -30,7 +31,7 @@ export async function exportTimelineToZip(timelineItems, options = {}) {
   for (let i = 0; i < timelineItems.length; i++) {
     const entry = timelineItems[i]
     if (!entry || typeof entry !== 'object' || !entry.payload) {
-      throw new Error(`第 ${i + 1} 项缺少有效的 payload 字段`)
+      throw new Error(t('exporter.msg.missingPayload', { index: i + 1 }))
     }
 
     let fileName =
@@ -62,7 +63,6 @@ export async function exportTimelineToZip(timelineItems, options = {}) {
       onProgress(i + 1, timelineItems.length, fileName)
     }
 
-    // 每 16 帧让出一次主线程，保证 240+ 帧导出时进度条与页面保持响应
     if ((i + 1) % 16 === 0) {
       await new Promise((resolve) => setTimeout(resolve, 0))
     }

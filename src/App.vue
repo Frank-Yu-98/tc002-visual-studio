@@ -1,200 +1,149 @@
 <template>
-  <div class="workbench-layout">
-    <!-- 左侧参数与控制面板 (450px) -->
-    <aside class="layout-left" ref="tourStep1Ref">
-      <ControlPanel />
-    </aside>
+  <el-config-provider :locale="elementLocale">
+    <div class="workbench-layout">
+      <!-- 左侧参数与控制面板 (450px) -->
+      <aside class="layout-left" ref="tourStep1Ref">
+        <ControlPanel />
+      </aside>
 
-    <!-- 中间主舞台：顶部标识 + 仿真舞台 + 状态 HUD + 底部 Footer -->
-    <main class="layout-center">
-      <div class="main-column">
-        <!-- 顶部产品标识栏 -->
-        <header class="stage-header">
-          <div class="brand-badge">
-            <span class="brand-dot"></span>
-            <span class="brand-title">Ulanzi TC002</span>
-            <span class="brand-sub">Pixel Console</span>
-          </div>
-
-          <div class="header-right-tools">
-            <el-button size="small" plain :icon="Compass" @click="startTour">
-              使用引导
-            </el-button>
-
-            <el-dropdown size="small" @command="handleExportMedia" :disabled="isExporting">
-              <el-button size="small" type="primary" plain :icon="Picture" :loading="isExporting">
-                {{ isExporting ? '正在生成...' : '导出画面 / 动图' }}
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="png:1">静态 PNG · 原尺寸 52 × 16 (1x)</el-dropdown-item>
-                  <el-dropdown-item command="png:16">静态 PNG · 高清贴图 832 × 256 (16x)</el-dropdown-item>
-                  <el-dropdown-item command="png:32">静态 PNG · 超清贴图 1664 × 512 (32x)</el-dropdown-item>
-                  <el-dropdown-item divided command="gif:16">动态 GIF · 高清预览动图 (16x · 20FPS)</el-dropdown-item>
-                  <el-dropdown-item command="gif:1">动态 GIF · 原始像素动图 (52×16 · 1x)</el-dropdown-item>
-                  <el-dropdown-item divided command="seq:16">动态 PNG 序列 · ZIP 打包 (16x · 20FPS)</el-dropdown-item>
-                  <el-dropdown-item command="seq:1">动态 PNG 序列 · ZIP 打包 (52×16 · 1x)</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-
-            <el-tag size="small" effect="dark" type="info" class="version-tag">
-              适用于 Ulanzi TC002 (2.0.0+ 协议) 的实时渲染系统
-            </el-tag>
-          </div>
-        </header>
-
-        <!-- 主舞台内容区域 -->
-        <div class="preview-stage">
-          <div v-if="store.editingDbIndex !== null" class="db-editor-floating-bar">
-            <el-tag type="danger" effect="dark" size="small">
-              位图主屏直画模式 (#{{ store.editingDbIndex + 1 }})
-            </el-tag>
-
-            <div class="brush-selector">
-              <span class="brush-label">当前画笔:</span>
-              <el-color-picker size="small" v-model="store.dbBrushColor" />
-              <div class="quick-chips">
-                <span
-                  v-for="c in quickPalette"
-                  :key="c"
-                  class="chip"
-                  :style="{ background: c }"
-                  @click="store.dbBrushColor = c"
-                />
-              </div>
+      <!-- 中间主舞台：顶部标识 + 仿真舞台 + 状态 HUD + 底部 Footer -->
+      <main class="layout-center">
+        <div class="main-column">
+          <!-- 顶部产品标识栏 -->
+          <header class="stage-header">
+            <div class="brand-badge">
+              <span class="brand-dot"></span>
+              <span class="brand-title">Ulanzi TC002</span>
+              <span class="brand-sub">Pixel Console</span>
             </div>
 
-            <el-button
-              size="small"
-              type="success"
-              @click="store.editingDbIndex = null"
-            >
-              完成绘制 (ESC)
-            </el-button>
+            <div class="header-right-tools">
+              <el-select :model-value="currentLocale" size="small" style="width: 112px;" @change="handleLocaleChange">
+                <el-option v-for="item in SUPPORTED_LOCALES" :key="item.value" :label="item.label"
+                  :value="item.value" />
+              </el-select>
+
+              <el-button size="small" plain :icon="Compass" @click="startTour">
+                {{ t('app.tour') }}
+              </el-button>
+
+              <el-dropdown size="small" @command="handleExportMedia" :disabled="isExporting">
+                <el-button size="small" type="primary" plain :icon="Picture" :loading="isExporting">
+                  {{ isExporting ? t('app.exporting') : t('app.exportMedia') }}
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="png:1">{{ t('app.export.png1') }}</el-dropdown-item>
+                    <el-dropdown-item command="png:16">{{ t('app.export.png16') }}</el-dropdown-item>
+                    <el-dropdown-item command="png:32">{{ t('app.export.png32') }}</el-dropdown-item>
+                    <el-dropdown-item divided command="gif:16">{{ t('app.export.gif16') }}</el-dropdown-item>
+                    <el-dropdown-item command="gif:1">{{ t('app.export.gif1') }}</el-dropdown-item>
+                    <el-dropdown-item divided command="seq:16">{{ t('app.export.seq16') }}</el-dropdown-item>
+                    <el-dropdown-item command="seq:1">{{ t('app.export.seq1') }}</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+
+              <el-tag size="small" effect="dark" type="info" class="version-tag">
+                {{ t('app.versionTag') }}
+              </el-tag>
+            </div>
+          </header>
+
+          <!-- 主舞台内容区域 -->
+          <div class="preview-stage">
+            <div v-if="store.editingDbIndex !== null" class="db-editor-floating-bar">
+              <el-tag type="danger" effect="dark" size="small">
+                {{ t('app.dbEditTitle', { index: store.editingDbIndex + 1 }) }}
+              </el-tag>
+
+              <div class="brush-selector">
+                <span class="brush-label">{{ t('app.brushLabel') }}</span>
+                <el-color-picker size="small" v-model="store.dbBrushColor" />
+                <div class="quick-chips">
+                  <span v-for="c in quickPalette" :key="c" class="chip" :style="{ background: c }"
+                    @click="store.dbBrushColor = c" />
+                </div>
+              </div>
+
+              <el-button size="small" type="success" @click="store.editingDbIndex = null">
+                {{ t('app.finishDraw') }}
+              </el-button>
+            </div>
+
+            <div class="device-stage-glow">
+              <DeviceFrame>
+                <DeviceCanvas :pixelBuffer="activeBuffer" @hover-coord="onHoverCoord" @select-coord="onSelectCoord"
+                  @draw-pixel="onDrawPixelOnStage" />
+              </DeviceFrame>
+            </div>
+
+            <div class="status-hud">
+              <el-tag size="large" effect="plain" type="info" class="hud-tag spec-tag">
+                {{ t('app.specLabel') }}
+              </el-tag>
+              <el-tag size="large" effect="plain" :type="currentCoord ? 'success' : 'info'" class="hud-tag coord-tag">
+                {{
+                  currentCoord
+                    ? t('app.coordLabel', { x: currentCoord.x, y: currentCoord.y })
+                    : t('app.coordUnfocused')
+                }}
+              </el-tag>
+              <el-tag size="large" :effect="store.pickTarget ? 'dark' : 'plain'"
+                :type="store.pickTarget ? 'danger' : (selectedCoord ? 'warning' : 'info')" class="hud-tag select-tag">
+                {{ statusSelectText }}
+              </el-tag>
+            </div>
           </div>
 
-          <div class="device-stage-glow">
-            <DeviceFrame>
-              <DeviceCanvas
-                :pixelBuffer="activeBuffer"
-                @hover-coord="onHoverCoord"
-                @select-coord="onSelectCoord"
-                @draw-pixel="onDrawPixelOnStage"
-              />
-            </DeviceFrame>
-          </div>
-
-          <div class="status-hud">
-            <el-tag size="large" effect="plain" type="info" class="hud-tag spec-tag">
-              屏幕规格: 52 × 16
-            </el-tag>
-            <el-tag
-              size="large"
-              effect="plain"
-              :type="currentCoord ? 'success' : 'info'"
-              class="hud-tag coord-tag"
-            >
-              当前坐标: {{ currentCoord ? `X:${currentCoord.x}  Y:${currentCoord.y}` : '未聚焦' }}
-            </el-tag>
-            <el-tag
-              size="large"
-              :effect="store.pickTarget ? 'dark' : 'plain'"
-              :type="store.pickTarget ? 'danger' : (selectedCoord ? 'warning' : 'info')"
-              class="hud-tag select-tag"
-            >
-              {{ store.editingDbIndex !== null ? '按住左键涂抹 / ESC 退出' : (store.pickTarget ? '点击目标点 (ESC 取消)...' : (selectedCoord ? `选定: X:${selectedCoord.x} Y:${selectedCoord.y}` : '未选取')) }}
-            </el-tag>
-          </div>
+          <!-- 底部 Footer 区域 -->
+          <footer class="stage-footer">
+            <span class="copyright-text">© 2026 Frank Yu · Ulanzi TC002 Web Console</span>
+            <div class="footer-links">
+              <a href="https://space.bilibili.com/14203921" target="_blank" rel="noopener noreferrer"
+                class="footer-link-item">
+                Bilibili
+              </a>
+              <span class="link-divider">/</span>
+              <a href="https://github.com/Frank-Yu-98/tc002-visual-studio" target="_blank" rel="noopener noreferrer"
+                class="footer-link-item">
+                GitHub
+              </a>
+            </div>
+          </footer>
         </div>
+      </main>
 
-        <!-- 底部 Footer 区域 -->
-        <footer class="stage-footer">
-          <span class="copyright-text">© 2026 Frank Yu · Ulanzi TC002 Web Console</span>
-          <div class="footer-links">
-            <a
-              href="https://space.bilibili.com/14203921"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="footer-link-item"
-            >
-              Bilibili
-            </a>
-            <span class="link-divider">/</span>
-            <a
-              href="https://github.com/Frank-Yu-98/tc002-visual-studio"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="footer-link-item"
-            >
-              GitHub
-            </a>
-          </div>
-        </footer>
-      </div>
-    </main>
+      <!-- 右侧 JSON 代码高亮与设备直发区 (480px) -->
+      <aside class="layout-right">
+        <JsonEditor />
+      </aside>
 
-    <!-- 右侧 JSON 代码高亮与设备直发区 (480px) -->
-    <aside class="layout-right">
-      <JsonEditor />
-    </aside>
-
-    <!-- 新手漫游式引导 -->
-    <el-tour
-      v-model="tourOpen"
-      :mask="{ color: 'rgba(0, 0, 0, 0.72)' }"
-      :gap="{ offset: 6, radius: 14 }"
-      :scroll-into-view-options="false"
-      @change="handleTourStepChange"
-      @finish="markTourDone"
-      @close="markTourDone"
-    >
-      <el-tour-step
-        :target="() => tourStep1Ref"
-        placement="right"
-        title="1. 图层编排与参数配置"
-        description="在这里添加 PNG/JPEG/GIF 图像、文本（支持 big/small 字号、display 布局、speed 独立滚动与 ℃/℉ 温度单位）及绘图指令，也可在「草稿快照」中一键载入内置模板。"
-        :next-button-props="{ children: '下一步' }"
-      />
-      <el-tour-step
-        :target="getDeviceBodyTarget"
-        placement="bottom"
-        title="2. 52×16 实时仿真舞台"
-        description="1:1 模拟物理 LED 灯珠显示、GIF 帧动画与超宽文本滚动。点击左侧参数的取点图标可直接在屏幕上点选坐标；进入位图直画模式后还可按住鼠标直接涂抹像素。"
-        :prev-button-props="{ children: '上一步' }"
-        :next-button-props="{ children: '下一步' }"
-      />
-      <el-tour-step
-        :target="getJsonSectionTarget"
-        placement="left"
-        title="3. 所见即所得 JSON 协议"
-        description="右侧实时生成标准 2.0.0+ 通讯报文（单包建议 ≤ 60 KB）。超长 Base64 图片与位图数组已视觉折叠以方便阅读，复制、导出或下发时会自动还原完整数据。"
-        :prev-button-props="{ children: '上一步' }"
-        :next-button-props="{ children: '下一步' }"
-      />
-      <el-tour-step
-        :target="getPublishSectionTarget"
-        placement="left-end"
-        title="4. HTTP / MQTT 双模下发"
-        description="填入设备局域网 IP 后，建议先点击「切到该应用」使屏幕进入自定义视图，再点「推送画面」即可实时刷新。也支持通过 WebSocket 连接 MQTT 推送。"
-        :prev-button-props="{ children: '上一步' }"
-        :next-button-props="{ children: '下一步' }"
-      />
-      <el-tour-step
-        :target="getControlSectionTarget"
-        placement="left-end"
-        title="5. 硬件亮度与按键模拟"
-        description="支持滑块调节设备三档屏幕亮度，也可直接远程触发旋钮旋转、按压及物理三按键的短按与长按事件。"
-        :prev-button-props="{ children: '上一步' }"
-        :next-button-props="{ children: '完成' }"
-      />
-    </el-tour>
-  </div>
+      <!-- 新手漫游式引导 -->
+      <el-tour v-model="tourOpen" :mask="{ color: 'rgba(0, 0, 0, 0.72)' }" :gap="{ offset: 6, radius: 14 }"
+        :scroll-into-view-options="false" @change="handleTourStepChange" @finish="markTourDone" @close="markTourDone">
+        <el-tour-step :target="() => tourStep1Ref" placement="right" :title="t('app.tour.step1.title')"
+          :description="t('app.tour.step1.desc')" :next-button-props="{ children: t('app.tour.next') }" />
+        <el-tour-step :target="getDeviceBodyTarget" placement="bottom" :title="t('app.tour.step2.title')"
+          :description="t('app.tour.step2.desc')" :prev-button-props="{ children: t('app.tour.prev') }"
+          :next-button-props="{ children: t('app.tour.next') }" />
+        <el-tour-step :target="getJsonSectionTarget" placement="left" :title="t('app.tour.step3.title')"
+          :description="t('app.tour.step3.desc')" :prev-button-props="{ children: t('app.tour.prev') }"
+          :next-button-props="{ children: t('app.tour.next') }" />
+        <el-tour-step :target="getPublishSectionTarget" placement="left-end" :title="t('app.tour.step4.title')"
+          :description="t('app.tour.step4.desc')" :prev-button-props="{ children: t('app.tour.prev') }"
+          :next-button-props="{ children: t('app.tour.next') }" />
+        <el-tour-step :target="getControlSectionTarget" placement="left-end" :title="t('app.tour.step5.title')"
+          :description="t('app.tour.step5.desc')" :prev-button-props="{ children: t('app.tour.prev') }"
+          :next-button-props="{ children: t('app.tour.finish') }" />
+      </el-tour>
+    </div>
+  </el-config-provider>
 </template>
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElConfigProvider, ElMessage } from 'element-plus'
 import { Picture, Compass } from '@element-plus/icons-vue'
 import JSZip from 'jszip'
 import DeviceFrame from './components/DeviceFrame.vue'
@@ -204,6 +153,7 @@ import JsonEditor from './components/JsonEditor.vue'
 import { useDeviceStore } from './stores/deviceStore.js'
 import { renderPayloadToBuffer, exportBufferToPng, sampleAnimationFrames } from './utils/drawEngine.js'
 import { encodeFramesToGifBlob } from './utils/gifEncoder.js'
+import { currentLocale, elementLocale, setLocale, SUPPORTED_LOCALES, t } from './i18n/index.js'
 
 const store = useDeviceStore()
 const currentCoord = ref(null)
@@ -214,6 +164,19 @@ const quickPalette = ['#FFFFFF', '#FF0055', '#FF9900', '#00FF66', '#00F2FF', '#0
 const TOUR_STORAGE_KEY = 'ulanzi_tc002_tour_done'
 const tourOpen = ref(false)
 const tourStep1Ref = ref(null)
+
+const handleLocaleChange = (locale) => {
+  setLocale(locale, 'app.title')
+}
+
+const statusSelectText = computed(() => {
+  if (store.editingDbIndex !== null) return t('app.statusDrawing')
+  if (store.pickTarget) return t('app.statusPicking')
+  if (selectedCoord.value) {
+    return t('app.statusSelected', { x: selectedCoord.value.x, y: selectedCoord.value.y })
+  }
+  return t('app.statusUnselected')
+})
 
 const getDeviceBodyTarget = () => document.querySelector('.device-body')
 const getJsonSectionTarget = () => document.querySelector('.layout-right .section-json')
@@ -238,7 +201,7 @@ const handleTourStepChange = () => {
 const markTourDone = () => {
   try {
     localStorage.setItem(TOUR_STORAGE_KEY, '1')
-  } catch {}
+  } catch { }
 }
 
 const gifFrameIndices = reactive({})
@@ -301,15 +264,17 @@ const handleGlobalKeydown = (e) => {
   if (e.key === 'Escape') {
     if (store.editingDbIndex !== null) {
       store.editingDbIndex = null
-      ElMessage.info('已退出位图主屏直画模式')
+      ElMessage.info(t('app.msg.exitDraw'))
     } else if (store.pickTarget !== null) {
       store.pickTarget = null
-      ElMessage.info('已取消屏幕取点')
+      ElMessage.info(t('app.msg.cancelPick'))
     }
   }
 }
 
 onMounted(() => {
+  document.documentElement.lang = currentLocale.value
+  document.title = t('app.title')
   rafId = requestAnimationFrame(tickAnimation)
   window.addEventListener('keydown', handleGlobalKeydown)
 
@@ -320,7 +285,7 @@ onMounted(() => {
         triggerTourRecalc()
       }, 600)
     }
-  } catch {}
+  } catch { }
 })
 
 onUnmounted(() => {
@@ -375,7 +340,6 @@ const handleExportMedia = async (cmd) => {
     const sizeDesc = `${52 * scale}x${16 * scale}`
     const baseName = `${store.appName || 'tc002'}_${sizeDesc}_${timeStamp}`
 
-    // 1. 静态单帧 PNG
     if (type === 'png') {
       const dataUrl = exportBufferToPng(activeBuffer.value, scale)
       const fileName = `${baseName}.png`
@@ -386,21 +350,19 @@ const handleExportMedia = async (cmd) => {
       link.click()
       document.body.removeChild(link)
 
-      ElMessage.success(`已导出纯净点阵贴图 (${sizeDesc}): ${fileName}`)
+      ElMessage.success(t('app.msg.exportedPng', { size: sizeDesc, fileName }))
       return
     }
 
-    // 让浏览器先渲染 loading 状态再执行同步帧采样与编码
     await new Promise((resolve) => setTimeout(resolve, 30))
 
-    // 2. 采样完整一轮动画帧序列
     const frames = sampleAnimationFrames(store.payloadObject, store.imageItems, 50, 200)
 
     if (type === 'gif') {
       const gifBlob = encodeFramesToGifBlob(frames, scale)
       const fileName = `${baseName}.gif`
       triggerDownloadBlob(gifBlob, fileName)
-      ElMessage.success(`已导出动态 GIF (${frames.length} 帧, ${sizeDesc}): ${fileName}`)
+      ElMessage.success(t('app.msg.exportedGif', { count: frames.length, size: sizeDesc, fileName }))
     } else if (type === 'seq') {
       const zip = new JSZip()
       frames.forEach((f, idx) => {
@@ -427,10 +389,10 @@ const handleExportMedia = async (cmd) => {
       const zipBlob = await zip.generateAsync({ type: 'blob' })
       const fileName = `${baseName}_frames.zip`
       triggerDownloadBlob(zipBlob, fileName)
-      ElMessage.success(`已导出 PNG 序列 ZIP (${frames.length} 帧, ${sizeDesc}): ${fileName}`)
+      ElMessage.success(t('app.msg.exportedSeq', { count: frames.length, size: sizeDesc, fileName }))
     }
   } catch (err) {
-    ElMessage.error(`导出失败: ${err.message}`)
+    ElMessage.error(t('app.msg.exportFailed', { error: err.message }))
   } finally {
     isExporting.value = false
   }
@@ -468,7 +430,7 @@ const onSelectCoord = (coord) => {
       const imgItem = store.imageItems[index]
       if (field === 'image_pos') {
         imgItem.position = [coord.x, coord.y]
-        ElMessage.success(`已设置图像 #${index + 1} 起始坐标为 (${coord.x}, ${coord.y})`)
+        ElMessage.success(t('app.msg.pickedImagePos', { index: index + 1, x: coord.x, y: coord.y }))
       }
     } else if (type === 'text' && store.textItems[index]) {
       const textItem = store.textItems[index]
@@ -481,12 +443,16 @@ const onSelectCoord = (coord) => {
         textItem.horizontalOffset = coord.x - textItem.rect.x
         textItem.verticalOffset = coord.y - textItem.rect.y
         ElMessage.success(
-          `已设置文本 #${index + 1} 相对矩形偏移为 (${textItem.horizontalOffset}, ${textItem.verticalOffset})`
+          t('app.msg.pickedTextOffset', {
+            index: index + 1,
+            x: textItem.horizontalOffset,
+            y: textItem.verticalOffset
+          })
         )
       } else if (field === 'rect_origin') {
         textItem.rect.x = coord.x
         textItem.rect.y = coord.y
-        ElMessage.success(`已更新文本 #${index + 1} display.rect 起点为 (${coord.x}, ${coord.y})`)
+        ElMessage.success(t('app.msg.pickedTextRect', { index: index + 1, x: coord.x, y: coord.y }))
       }
     } else if (type === 'draw' && store.drawItems[index]) {
       const item = store.drawItems[index]
@@ -499,15 +465,15 @@ const onSelectCoord = (coord) => {
       ) {
         item.params[0] = coord.x
         item.params[1] = coord.y
-        ElMessage.success(`已设置起始坐标为 (${coord.x}, ${coord.y})`)
+        ElMessage.success(t('app.msg.pickedOrigin', { x: coord.x, y: coord.y }))
       } else if (field === 'dl_start') {
         item.params[0] = coord.x
         item.params[1] = coord.y
-        ElMessage.success(`已设置直线起点为 (${coord.x}, ${coord.y})`)
+        ElMessage.success(t('app.msg.pickedLineStart', { x: coord.x, y: coord.y }))
       } else if (field === 'dl_end') {
         item.params[2] = coord.x
         item.params[3] = coord.y
-        ElMessage.success(`已设置直线终点为 (${coord.x}, ${coord.y})`)
+        ElMessage.success(t('app.msg.pickedLineEnd', { x: coord.x, y: coord.y }))
       }
     }
 

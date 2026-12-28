@@ -1,5 +1,12 @@
 # Ulanzi TC002 Visual Studio · 像素屏可视化渲染与调试台
 
+<p align="left">
+  <img src="https://img.shields.io/badge/version-v2.3.0-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/firmware-TC002%202.0.0%2B-brightgreen" alt="Firmware" />
+</p>
+
+**简体中文** | [English](./README_EN.md)
+
 适用于 **Ulanzi TC002 (52×16 RGB 像素桌面时钟)** 官方 **2.0.0+ 固件** 的所见即所得可视化编排、实时仿真渲染与在线硬件调试工具。
 
 无需反复手写 JSON 坐标与像素数组，通过浏览器即可完成 **PNG / JPEG / GIF 动图解析、2.0.0+ 文本布局与独立滚动排版、温度单位（`℃` / `℉`）实机像素校准渲染、矢量点阵绘图、JSON 协议双向同步**，并支持通过 **HTTP** 或 **MQTT (WebSocket)** 直发至设备实时预览与遥测监控。
@@ -33,7 +40,8 @@
   - **新手漫游引导**：内置 5 步交互式使用引导，首次访问自动触发，也可随时从顶部栏重新唤起。
 - **支持导出不同大小/类别的图片供其他地方使用**
   - “PNG”：支持导出 PNG 图片；
-  - “GIF/PNG 帧序列”：对于带动画的部分：如 滚动的长文字，GIF 图等，支持导出 GIF 图或者是 PNG 帧序列，以供其他地方使用。
+  - “GIF/PNG 帧序列”：对于带动画的部分（如滚动的长文字、GIF 图等），支持导出 GIF 图或者是 PNG 帧序列，以供其他地方使用。
+- **多语言国际化 (i18n)**：支持界面 **简体中文 / English** 一键切换，并自动记忆用户语言偏好。
 
 ---
 
@@ -156,7 +164,7 @@ npm run build
 
 1. **固件版本要求**：`duration` 存活时间、`fontSize`（`big`/`small`）、`display` 嵌套矩形布局、`speed` 独立滚动、PNG 透明通道叠加以及 `℃` / `℉` 温度单位均需要 **TC002 `2.0.0` 及以上版本固件**。可通过右侧「检测版本」按钮或连接 MQTT 自动检测当前设备固件版本。
 2. **先切换应用再推送画面**：TC002 固件在接收到 `POST /api/custom?name=<app>` 时仅更新后台缓冲区，不会自动跳转屏幕；调试时请先点击 **「切到该应用」** 使设备进入自定义应用视图，再点击 **「推送画面」** 即可实时刷新。
-3. **字符集限制**：官方固件内置字库仅支持 **ASCII 可见字符（`0x20–0x7E`）及温度单位 `℃` / `℉**`，不支持中文、Emoji 和其他特殊符号；工具已在输入与 JSON 解析层自动过滤非法字符。
+3. **字符集限制**：官方固件内置字库仅支持 **ASCII 可见字符（`0x20–0x7E`）及温度单位 `℃` / `℉`**，不支持中文、Emoji 和其他特殊符号；工具已在输入与 JSON 解析层自动过滤非法字符。
 4. **单包体积上限**：包含 Base64 图片或 GIF 动图时，建议将总 Payload 控制在 **60 KB** 以内，避免 ESP32 内存不足丢弃请求。
 5. **HTTPS 混合内容限制**：由于 TC002 设备端仅提供局域网明文 `http://` 接口，若将本工具部署在 `https://` 域名下，浏览器会拦截向局域网 IP 发起的 HTTP 请求。建议通过局域网 `http://` 地址访问本工具，或改用 **MQTT (WebSocket)** 模式进行调试。
 6. **MQTT WebSocket 端口**：浏览器环境仅支持通过 WebSocket 连接 MQTT Broker（非 `1883` TCP 端口）。若使用 Docker 部署 EMQX 或 Mosquitto，请确认已映射并放行 WS 端口（如 `8083`）及对应路径（如 `/mqtt`）。
@@ -166,5 +174,3 @@ npm run build
 ## TC002 官方协议手册
 
 * [Ulanzi TC002 HTTP & MQTT Protocol / TC002 HTTP 与 MQTT 协议](https://github.com/UlanziTechnology/Ulanzi-U-Clock-TC002/blob/main/protocol/Ulanzi_TC002_protocol-http-mqtt_CN.md)
-
-

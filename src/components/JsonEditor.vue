@@ -3,10 +3,10 @@
     <section class="section-block section-json">
       <div class="section-header">
         <div class="header-left-box">
-          <span class="header-title">JSON Payload</span>
+          <span class="header-title">{{ t('json.payloadTitle') }}</span>
           <el-tooltip
             effect="dark"
-            content="TC002 单包下发建议控制在 60 KB 以内，超限可能导致 ESP32 内存溢出丢弃请求"
+            :content="t('json.sizeTooltip')"
             placement="bottom"
           >
             <el-tag
@@ -22,11 +22,11 @@
 
         <div class="action-btns">
           <el-button size="small" type="danger" plain @click="handleClearAll">
-            清空画布
+            {{ t('json.clearCanvas') }}
           </el-button>
-          <el-button size="small" @click="handleCopy">复制</el-button>
-          <el-button size="small" @click="handleExportJson">导出</el-button>
-          <el-button size="small" type="primary" @click="handleFormat">格式化</el-button>
+          <el-button size="small" @click="handleCopy">{{ t('json.copy') }}</el-button>
+          <el-button size="small" @click="handleExportJson">{{ t('json.export') }}</el-button>
+          <el-button size="small" type="primary" @click="handleFormat">{{ t('json.format') }}</el-button>
         </div>
       </div>
       <div class="editor-body">
@@ -43,8 +43,8 @@
     <section class="section-block section-publish">
       <div class="publish-header">
         <el-radio-group v-model="store.transportMode" size="small">
-          <el-radio-button value="http">HTTP 直发</el-radio-button>
-          <el-radio-button value="mqtt">MQTT (WebSocket)</el-radio-button>
+          <el-radio-button value="http">{{ t('json.httpDirect') }}</el-radio-button>
+          <el-radio-button value="mqtt">{{ t('json.mqttWs') }}</el-radio-button>
         </el-radio-group>
 
         <!-- 右侧设备状态徽章组：实时电量 + 固件版本 + MQTT 状态 -->
@@ -53,7 +53,7 @@
           <el-tooltip
             v-if="store.deviceBattery !== null"
             effect="dark"
-            :content="`设备实时电量: ${store.deviceBattery}%`"
+            :content="t('json.batteryTooltip', { battery: store.deviceBattery })"
             placement="top"
           >
             <el-tag
@@ -77,12 +77,12 @@
           >
             <template #content>
               <div class="fw-tooltip-box">
-                <div class="fw-tooltip-title">当前设备固件版本：{{ store.deviceAppVer }}</div>
+                <div class="fw-tooltip-title">{{ t('json.fwTooltipTitle', { ver: store.deviceAppVer }) }}</div>
                 <div v-if="store.isLegacyFirmware" class="fw-tooltip-warn">
-                  检测到当前为 1.x 旧版固件，不支持 duration、display、speed 及 ℃/℉ 新特性，建议通过官方 App 升级至 2.0.0+ 固件。
+                  {{ t('json.fwTooltipWarn') }}
                 </div>
                 <div v-else class="fw-tooltip-ok">
-                  ✓ 已满足 2.0.0+ 新协议要求，支持全部新特性
+                  {{ t('json.fwTooltipOk') }}
                 </div>
               </div>
             </template>
@@ -94,7 +94,7 @@
             >
               <span class="tag-icon-wrap">
                 <el-icon v-if="store.isLegacyFirmware"><WarningFilled /></el-icon>
-                <span>{{ store.deviceAppVer }}{{ store.isLegacyFirmware ? ' (建议升级)' : '' }}</span>
+                <span>{{ store.deviceAppVer }}{{ store.isLegacyFirmware ? t('json.fwUpgradeSuffix') : '' }}</span>
               </span>
             </el-tag>
           </el-tooltip>
@@ -103,7 +103,7 @@
           <el-tooltip
             v-if="store.transportMode === 'http'"
             effect="dark"
-            content="通过 GET /getBase 检测设备固件版本"
+            :content="t('json.probeTooltip')"
             placement="top-end"
           >
             <el-button
@@ -114,7 +114,7 @@
               class="probe-device-btn"
               @click="checkDeviceInfo(false)"
             >
-              {{ store.deviceAppVer ? '' : '检测版本' }}
+              {{ store.deviceAppVer ? '' : t('json.probeBtn') }}
             </el-button>
           </el-tooltip>
 
@@ -127,7 +127,7 @@
             >
               <template #content>
                 <div style="max-width: 260px; line-height: 1.5;">
-                  浏览器仅支持 WebSocket 协议连接 MQTT（非标准 1883 TCP 端口）。连接后会自动订阅 [PREFIX]/getBase 与 [PREFIX]/state 获取固件版本和电量。
+                  {{ t('json.mqttHelp') }}
                 </div>
               </template>
               <el-icon class="mqtt-help-icon" :size="16">
@@ -144,7 +144,7 @@
                   <CircleCheckFilled v-if="store.mqttStatus === 'connected'" />
                   <CircleCloseFilled v-else />
                 </el-icon>
-                <span>{{ store.mqttStatus === 'connected' ? '已连接' : '未连接' }}</span>
+                <span>{{ store.mqttStatus === 'connected' ? t('json.connected') : t('json.disconnected') }}</span>
               </span>
             </el-tag>
           </template>
@@ -160,7 +160,7 @@
         class="legacy-fw-alert"
       >
         <template #title>
-          检测到设备固件为 {{ store.deviceAppVer }}（1.x 版本），建议升级至 2.0.0+ 以完整支持存活时间、独立滚动与 ℃/℉ 显示。
+          {{ t('json.legacyFwAlert', { ver: store.deviceAppVer }) }}
         </template>
       </el-alert>
 
@@ -170,7 +170,7 @@
           <el-input
             size="small"
             v-model="store.deviceIp"
-            placeholder="设备 IP (192.168.x.x)"
+            :placeholder="t('json.ipPlaceholder')"
             clearable
             style="flex: 1.7;"
             @input="onIpInput"
@@ -181,7 +181,7 @@
             <el-input
               size="small"
               v-model="store.appName"
-              placeholder="应用名 (字母/数字/_)"
+              :placeholder="t('json.appNamePlaceholder')"
               maxlength="32"
               clearable
               @input="onAppNameInput"
@@ -197,7 +197,7 @@
                 <el-button
                   size="small"
                   :icon="List"
-                  title="查看设备已创建的 Custom App 列表"
+                  :title="t('json.appListTitle')"
                   class="app-list-trigger-btn"
                 />
               </template>
@@ -205,7 +205,7 @@
               <div class="app-list-popover">
                 <div class="app-list-header">
                   <span class="app-list-title">
-                    {{ appListSource === 'device' ? '设备在线 App 列表' : '本地历史 App 记录' }}
+                    {{ appListSource === 'device' ? t('json.appListDevice') : t('json.appListLocal') }}
                   </span>
                   <el-button
                     link
@@ -215,12 +215,12 @@
                     :loading="isLoadingAppList"
                     @click="loadCustomAppList"
                   >
-                    刷新
+                    {{ t('json.refresh') }}
                   </el-button>
                 </div>
 
                 <div v-if="displayedAppList.length === 0" class="app-list-empty">
-                  {{ isLoadingAppList ? '正在查询设备...' : '暂无可用应用记录' }}
+                  {{ isLoadingAppList ? t('json.appListLoading') : t('json.appListEmpty') }}
                 </div>
 
                 <div v-else class="app-list-items">
@@ -233,7 +233,7 @@
                   >
                     <span class="app-item-name">{{ name }}</span>
                     <el-tag v-if="store.appName === name" size="small" type="success" effect="plain">
-                      当前
+                      {{ t('json.currentApp') }}
                     </el-tag>
                   </div>
                 </div>
@@ -252,7 +252,7 @@
             :loading="isPushing"
             @click="onPushHttp"
           >
-            {{ isPayloadEmpty ? '清空/注销该应用 (POST {})' : '推送画面 (POST /api/custom)' }}
+            {{ isPayloadEmpty ? t('json.clearAppBtn') : t('json.pushHttpBtn') }}
           </el-button>
           <el-button
             size="small"
@@ -263,7 +263,7 @@
             :loading="isSwitching"
             @click="onSwitchApp"
           >
-            切到该应用
+            {{ t('json.switchAppBtn') }}
           </el-button>
         </div>
       </div>
@@ -286,14 +286,14 @@
             class="publish-action-btn"
             @click="toggleMqttConnection"
           >
-            {{ store.mqttStatus === 'connected' ? '断开' : '连接' }}
+            {{ store.mqttStatus === 'connected' ? t('json.mqttDisconnect') : t('json.mqttConnect') }}
           </el-button>
         </div>
         <div class="form-row">
           <el-input
             size="small"
             v-model="store.mqttUsername"
-            placeholder="MQTT 账号 (可选)"
+            :placeholder="t('json.mqttUserPlaceholder')"
             maxlength="64"
             clearable
             style="flex: 1;"
@@ -303,7 +303,7 @@
             type="password"
             show-password
             v-model="store.mqttPassword"
-            placeholder="MQTT 密码 (可选)"
+            :placeholder="t('json.mqttPassPlaceholder')"
             maxlength="64"
             style="flex: 1;"
           />
@@ -312,7 +312,7 @@
           <el-input
             size="small"
             v-model="store.mqttTopic"
-            placeholder="发布 Topic (例: ulanzi_a728/custom/debugApp)"
+            :placeholder="t('json.mqttTopicPlaceholder')"
             clearable
             @input="onTopicInput"
             @blur="validateTopic"
@@ -326,14 +326,14 @@
           class="publish-action-btn"
           @click="onPushMqtt"
         >
-          {{ isPayloadEmpty ? '发布空消息以注销 App' : '发布到 MQTT Topic' }}
+          {{ isPayloadEmpty ? t('json.mqttUnregisterBtn') : t('json.mqttPublishBtn') }}
         </el-button>
       </div>
     </section>
 
     <section class="section-block section-control">
       <div class="control-row brightness-row">
-        <span class="control-label">屏幕亮度</span>
+        <span class="control-label">{{ t('json.brightness') }}</span>
         <el-slider
           v-model="store.brightness"
           :min="5"
@@ -346,32 +346,32 @@
       </div>
 
       <div class="control-row key-group">
-        <span class="sub-group-title">旋钮操作:</span>
+        <span class="sub-group-title">{{ t('json.knobGroup') }}</span>
         <div class="btn-grid-4">
-          <el-button size="small" @click="onSimKeyEvent('knob', 'shortPress')">旋钮短按</el-button>
-          <el-button size="small" @click="onSimKeyEvent('knob', 'longPress')">旋钮长按</el-button>
-          <el-button size="small" @click="onSimKeyEvent('knob', 'cw')">顺时针 ↻</el-button>
-          <el-button size="small" @click="onSimKeyEvent('knob', 'ccw')">逆时针 ↺</el-button>
+          <el-button size="small" @click="onSimKeyEvent('knob', 'shortPress')">{{ t('json.knobShort') }}</el-button>
+          <el-button size="small" @click="onSimKeyEvent('knob', 'longPress')">{{ t('json.knobLong') }}</el-button>
+          <el-button size="small" @click="onSimKeyEvent('knob', 'cw')">{{ t('json.knobCw') }}</el-button>
+          <el-button size="small" @click="onSimKeyEvent('knob', 'ccw')">{{ t('json.knobCcw') }}</el-button>
         </div>
       </div>
 
       <div class="control-row key-group">
-        <span class="sub-group-title">按键操作:</span>
+        <span class="sub-group-title">{{ t('json.keyGroup') }}</span>
         <div class="btn-grid-custom">
           <el-button size="small" class="btn-left-top" @click="onSimKeyEvent('left', 'shortPress')">
-            左短按(声音↓)
+            {{ t('json.keyLeftShort') }}
           </el-button>
           <el-button size="small" class="btn-middle" @click="onSimKeyEvent('middle', 'shortPress')">
-            中短按
+            {{ t('json.keyMidShort') }}
           </el-button>
           <el-button size="small" class="btn-right-top" @click="onSimKeyEvent('right', 'shortPress')">
-            右短按(声音↑)
+            {{ t('json.keyRightShort') }}
           </el-button>
           <el-button size="small" class="btn-left-bottom" @click="onSimKeyEvent('left', 'longPress')">
-            左长按(亮度↓)
+            {{ t('json.keyLeftLong') }}
           </el-button>
           <el-button size="small" class="btn-right-bottom" @click="onSimKeyEvent('right', 'longPress')">
-            右长按(亮度↑)
+            {{ t('json.keyRightLong') }}
           </el-button>
         </div>
       </div>
@@ -414,6 +414,7 @@ import {
   publishMqttPayload,
   disconnectMqtt
 } from '../utils/ulanziApi.js'
+import { t } from '../i18n/index.js'
 
 const store = useDeviceStore()
 
@@ -456,7 +457,7 @@ const allowedCharsFilter = EditorState.transactionFilter.of((tr) => {
 
   clearTimeout(asciiWarnTimer)
   asciiWarnTimer = setTimeout(() => {
-    ElMessage.warning('TC002 固件仅支持 ASCII 可见字符及 ℃ / ℉，已自动拦截其他字符')
+    ElMessage.warning(t('json.msg.asciiBlocked'))
   }, 300)
 
   const changeSet = tr.startState.changes(filteredChanges)
@@ -526,7 +527,7 @@ const copyTextToClipboard = async (text) => {
   }
 
   if (!ok) {
-    throw new Error('浏览器未允许复制操作')
+    throw new Error(t('json.msg.copyDenied'))
   }
 }
 
@@ -597,12 +598,12 @@ const payloadSizeStatus = computed(() => {
   const bytes = store.payloadByteSize
   const kb = (bytes / 1024).toFixed(1)
   if (bytes > MAX_PAYLOAD_BYTES) {
-    return { type: 'danger', label: `${kb} / 60 KB (超限)` }
+    return { type: 'danger', label: t('json.sizeOverLimit', { kb }) }
   }
   if (bytes > 45 * 1024) {
-    return { type: 'warning', label: `${kb} / 60 KB` }
+    return { type: 'warning', label: t('json.sizeWarn', { kb }) }
   }
-  return { type: 'info', label: `${kb} KB` }
+  return { type: 'info', label: t('json.sizeNormal', { kb }) }
 })
 
 const REGEX_IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
@@ -612,7 +613,7 @@ const REGEX_APP_NAME = /^[a-zA-Z0-9_-]{1,32}$/
 // 检测设备基础信息 (GET /getBase)
 const checkDeviceInfo = async (silent = true) => {
   if (!store.deviceIp || !REGEX_IPV4.test(store.deviceIp)) {
-    if (!silent) ElMessage.warning('请先填写有效的设备局域网 IP')
+    if (!silent) ElMessage.warning(t('json.msg.ipRequired'))
     return
   }
 
@@ -623,17 +624,15 @@ const checkDeviceInfo = async (silent = true) => {
       store.updateDeviceBaseInfo(res.data)
       if (!silent) {
         if (store.isLegacyFirmware) {
-          ElMessage.warning(
-            `检测到固件版本 ${store.deviceAppVer} (1.x)，建议升级至 2.0.0+ 固件！`
-          )
+          ElMessage.warning(t('json.msg.legacyFwWarn', { ver: store.deviceAppVer }))
         } else {
-          ElMessage.success(`设备在线 · 固件版本: ${store.deviceAppVer || '未知'}`)
+          ElMessage.success(t('json.msg.deviceOnline', { ver: store.deviceAppVer || 'N/A' }))
         }
       }
     }
   } catch (err) {
     if (!silent) {
-      ElMessage.error(`获取设备信息失败: ${err.message}`)
+      ElMessage.error(t('json.msg.deviceInfoFailed', { error: err.message }))
     }
   } finally {
     isCheckingDevice.value = false
@@ -646,27 +645,27 @@ onMounted(() => {
   }
 })
 
-const handleHttpNetworkError = (err, actionDesc = '请求') => {
+const handleHttpNetworkError = (err, actionDesc = t('json.msg.request')) => {
   const msg = err?.message || String(err)
   const isHttpsPage = window.location.protocol === 'https:'
 
   if (msg.includes('Failed to fetch') || msg.includes('NetworkError') || err?.name === 'TypeError') {
     if (isHttpsPage) {
       ElMessageBox.alert(
-        '当前页面通过 HTTPS 加载，浏览器安全策略会阻止向局域网 HTTP 设备发送请求（Mixed Content 拦截）。\n\n解决方法：\n1. 请通过 HTTP 地址（如局域网部署的 Docker/本地服务）访问本工具；\n2. 或切换至上方的「MQTT (WebSocket)」模式进行下发。',
-        `${actionDesc}被浏览器安全策略拦截`,
-        { confirmButtonText: '我知道了', type: 'warning' }
+        t('json.msg.httpsBlockedMsg'),
+        t('json.msg.httpsBlockedTitle', { action: actionDesc }),
+        { confirmButtonText: t('json.msg.knowIt'), type: 'warning' }
       )
     } else {
       ElMessage.error({
-        message: `${actionDesc}失败 (Failed to fetch)：请确认设备 IP (${store.deviceIp}) 在线且处于同一局域网，同时检查浏览器是否允许了“本地网络访问/CORS”权限，或尝试使用 MQTT 下发。`,
+        message: t('json.msg.fetchFailed', { action: actionDesc, ip: store.deviceIp }),
         duration: 5000
       })
     }
   } else if (err?.name === 'AbortError' || msg.includes('timeout')) {
-    ElMessage.error(`${actionDesc}超时：设备 (${store.deviceIp}) 未响应，请检查网络连接或设备状态。`)
+    ElMessage.error(t('json.msg.timeoutError', { action: actionDesc, ip: store.deviceIp }))
   } else {
-    ElMessage.error(`${actionDesc}异常: ${msg}`)
+    ElMessage.error(t('json.msg.requestError', { action: actionDesc, error: msg }))
   }
 }
 
@@ -677,7 +676,7 @@ const onIpInput = (val) => {
 const validateIp = () => {
   if (!store.deviceIp) return true
   if (!REGEX_IPV4.test(store.deviceIp)) {
-    ElMessage.warning('设备 IP 格式不合规，请输入有效的 IPv4 地址 (例: 192.168.1.100)')
+    ElMessage.warning(t('json.msg.invalidIp'))
     return false
   }
   return true
@@ -695,7 +694,7 @@ const onAppNameInput = (val) => {
 
 const validateAppName = () => {
   if (!store.appName || !REGEX_APP_NAME.test(store.appName)) {
-    ElMessage.warning('应用名仅支持 1-32 位的英文、数字、下划线及中划线')
+    ElMessage.warning(t('json.msg.invalidAppName'))
     return false
   }
   return true
@@ -704,7 +703,7 @@ const validateAppName = () => {
 const validateWsUrl = () => {
   if (!store.mqttWsUrl) return true
   if (!REGEX_WS_URL.test(store.mqttWsUrl.trim())) {
-    ElMessage.warning('WebSocket 地址必须以 ws:// 或 wss:// 开头 (例: ws://192.168.1.10:8083/mqtt)')
+    ElMessage.warning(t('json.msg.invalidWsUrl'))
     return false
   }
   return true
@@ -716,7 +715,7 @@ const onTopicInput = (val) => {
 
 const validateTopic = () => {
   if (!store.mqttTopic || store.mqttTopic.trim() === '') {
-    ElMessage.warning('MQTT 发布 Topic 不能为空')
+    ElMessage.warning(t('json.msg.topicRequired'))
     return false
   }
   const prefix = extractMqttPrefix(store.mqttTopic)
@@ -749,31 +748,31 @@ const handleEditorChange = (val) => {
 
 const handleClearAll = () => {
   if (isPayloadEmpty.value && store.imageItems.length === 0 && store.textItems.length === 0 && store.drawItems.length === 0) {
-    ElMessage.info('当前画布已经是空的了')
+    ElMessage.info(t('json.msg.canvasEmpty'))
     return
   }
 
   ElMessageBox.confirm(
-    '确定要清空当前画布上的所有图像、文本与绘图图层吗？（已保存的草稿快照不会受影响）',
-    '清空画布确认',
+    t('json.msg.clearConfirmMsg'),
+    t('json.msg.clearConfirmTitle'),
     {
-      confirmButtonText: '确认清空',
-      cancelButtonText: '取消',
+      confirmButtonText: t('json.msg.confirmClear'),
+      cancelButtonText: t('json.msg.cancel'),
       type: 'warning'
     }
   ).then(() => {
     store.clearAllLayers()
     replaceEditorContent(store.visualJsonString)
-    ElMessage.success('已清空画布')
+    ElMessage.success(t('json.msg.cleared'))
   }).catch(() => {})
 }
 
 const handleCopy = async () => {
   try {
     await copyTextToClipboard(store.jsonString || '{}')
-    ElMessage.success('完整 JSON 已成功复制到剪贴板')
+    ElMessage.success(t('json.msg.copied'))
   } catch (err) {
-    ElMessage.error(`复制失败: ${err.message}`)
+    ElMessage.error(t('json.msg.copyFailed', { error: err.message }))
   }
 }
 
@@ -797,9 +796,9 @@ const handleExportJson = () => {
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
-    ElMessage.success(`已导出完整文件: ${fileName}`)
+    ElMessage.success(t('json.msg.exported', { fileName }))
   } catch (err) {
-    ElMessage.error(`导出失败: ${err.message}`)
+    ElMessage.error(t('json.msg.exportFailed', { error: err.message }))
   }
 }
 
@@ -811,9 +810,9 @@ const handleFormat = () => {
     store.updateFromJson(JSON.stringify(obj))
     isSyncingFromEditor = false
     replaceEditorContent(store.visualJsonString)
-    ElMessage.success('格式化完成')
+    ElMessage.success(t('json.msg.formatted'))
   } catch {
-    ElMessage.error('JSON 语法错误，无法格式化')
+    ElMessage.error(t('json.msg.formatSyntaxError'))
   }
 }
 
@@ -821,11 +820,11 @@ const checkPayloadSizeBeforeSend = async () => {
   if (store.payloadByteSize > MAX_PAYLOAD_BYTES) {
     const kb = (store.payloadByteSize / 1024).toFixed(1)
     await ElMessageBox.confirm(
-      `当前下发的 JSON 总体积为 ${kb} KB，已超出 TC002 固件单包建议上限（60 KB），设备端可能因内存不足丢弃请求。是否仍要强行发送？`,
-      'Payload 体积超限预警',
+      t('json.msg.payloadOverLimitMsg', { kb }),
+      t('json.msg.payloadOverLimitTitle'),
       {
-        confirmButtonText: '强行发送',
-        cancelButtonText: '取消',
+        confirmButtonText: t('json.msg.forceSend'),
+        cancelButtonText: t('json.msg.cancel'),
         type: 'warning'
       }
     )
@@ -835,7 +834,7 @@ const checkPayloadSizeBeforeSend = async () => {
 const onPushHttp = async () => {
   if (isPushing.value) return
   if (!store.deviceIp) {
-    ElMessage.warning('请先填写设备局域网 IP')
+    ElMessage.warning(t('json.msg.ipRequired'))
     return
   }
   if (!validateIp() || !validateAppName()) return
@@ -843,16 +842,16 @@ const onPushHttp = async () => {
   if (isPayloadEmpty.value) {
     try {
       await ElMessageBox.confirm(
-        `当前画面没有任何文本或绘图图层。依据 Ulanzi 固件规范，下发空数据将从设备上彻底【清空/删除】自定义应用 "${store.appName}"。是否确认注销？`,
-        '注销确认',
+        t('json.msg.unregisterConfirmMsg', { appName: store.appName }),
+        t('json.msg.unregisterConfirmTitle'),
         {
-          confirmButtonText: '确认注销',
-          cancelButtonText: '取消',
+          confirmButtonText: t('json.msg.confirmUnregister'),
+          cancelButtonText: t('json.msg.cancel'),
           type: 'warning'
         }
       )
     } catch {
-      ElMessage.info('已取消操作')
+      ElMessage.info(t('json.msg.cancelled'))
       return
     }
   } else {
@@ -869,19 +868,19 @@ const onPushHttp = async () => {
     if (res.success && res.code === 200) {
       if (isPayloadEmpty.value) {
         recordAppHistory(store.appName, true)
-        ElMessage.success(`设备端应用 "${store.appName}" 已成功注销`)
+        ElMessage.success(t('json.msg.unregistered', { appName: store.appName }))
       } else {
         recordAppHistory(store.appName, false)
-        ElMessage.success('成功推送至 Ulanzi 设备！')
+        ElMessage.success(t('json.msg.pushSuccess'))
       }
       if (!store.deviceAppVer) {
         checkDeviceInfo(true)
       }
     } else {
-      ElMessage.error(res.message || '操作失败，设备未正常接收')
+      ElMessage.error(res.message || t('json.msg.opFailed'))
     }
   } catch (err) {
-    handleHttpNetworkError(err, '推送画面')
+    handleHttpNetworkError(err, t('json.msg.pushAction'))
   } finally {
     isPushing.value = false
   }
@@ -890,7 +889,7 @@ const onPushHttp = async () => {
 const onSwitchApp = async () => {
   if (isSwitching.value) return
   if (!store.deviceIp) {
-    ElMessage.warning('请先填写设备 IP')
+    ElMessage.warning(t('json.msg.ipRequiredShort'))
     return
   }
   if (!validateIp() || !validateAppName()) return
@@ -900,12 +899,12 @@ const onSwitchApp = async () => {
     const res = await switchCustomApp(store.deviceIp, store.appName)
     if (res.success && res.code === 200) {
       recordAppHistory(store.appName, false)
-      ElMessage.success(`设备已切换到 ${store.appName}`)
+      ElMessage.success(t('json.msg.switchSuccess', { appName: store.appName }))
     } else {
-      ElMessage.error(res.message || '切换失败')
+      ElMessage.error(res.message || t('json.msg.switchFailed'))
     }
   } catch (err) {
-    handleHttpNetworkError(err, '切换应用')
+    handleHttpNetworkError(err, t('json.msg.switchAction'))
   } finally {
     isSwitching.value = false
   }
@@ -929,7 +928,7 @@ const onBrightnessChange = (val) => {
     try {
       await setBrightness(store.deviceIp, clamped)
     } catch (err) {
-      handleHttpNetworkError(err, '调整亮度')
+      handleHttpNetworkError(err, t('json.msg.brightnessAction'))
     }
   }, 200)
 }
@@ -956,7 +955,7 @@ const onSimKeyEvent = async (key, event) => {
   lastKeyTriggerTime = now
 
   if (!store.deviceIp) {
-    ElMessage.warning('请先填写设备 IP')
+    ElMessage.warning(t('json.msg.ipRequiredShort'))
     return
   }
   if (!validateIp()) return
@@ -964,17 +963,17 @@ const onSimKeyEvent = async (key, event) => {
   try {
     const res = await sendKeyEvent(store.deviceIp, key, event)
     if (res.success && res.code === 200) {
-      ElMessage.success(`指令已送达: ${key} -> ${event}`)
+      ElMessage.success(t('json.msg.keySent', { key, event }))
       if (event === 'longPress' && key === 'left') {
         syncBrightnessLevel('down')
       } else if (event === 'longPress' && key === 'right') {
         syncBrightnessLevel('up')
       }
     } else {
-      ElMessage.error(res.message || '指令执行失败')
+      ElMessage.error(res.message || t('json.msg.keyFailed'))
     }
   } catch (err) {
-    handleHttpNetworkError(err, '按键下发')
+    handleHttpNetworkError(err, t('json.msg.keyAction'))
   }
 }
 
@@ -982,7 +981,7 @@ const toggleMqttConnection = () => {
   if (store.mqttStatus === 'connected') {
     disconnectMqtt()
     store.mqttStatus = 'disconnected'
-    ElMessage.info('已断开 MQTT')
+    ElMessage.info(t('json.msg.mqttDisconnected'))
   } else {
     if (!validateWsUrl()) return
 
@@ -997,8 +996,8 @@ const toggleMqttConnection = () => {
       opts,
       (status, err) => {
         store.mqttStatus = status
-        if (status === 'connected') ElMessage.success('MQTT 连接成功，已自动订阅设备状态与版本')
-        if (status === 'error') ElMessage.error(`MQTT 异常: ${err}`)
+        if (status === 'connected') ElMessage.success(t('json.msg.mqttConnected'))
+        if (status === 'error') ElMessage.error(t('json.msg.mqttError', { error: err }))
       },
       (msgType, data) => {
         if (msgType === 'getBase') {
@@ -1017,16 +1016,16 @@ const onPushMqtt = async () => {
   if (isPayloadEmpty.value) {
     try {
       await ElMessageBox.confirm(
-        '当前为清空状态，向 MQTT 发布空消息或 {} 将通知设备移除该 App，是否确认发布？',
-        'MQTT 注销确认',
+        t('json.msg.mqttUnregisterMsg'),
+        t('json.msg.mqttUnregisterTitle'),
         {
-          confirmButtonText: '确认发布',
-          cancelButtonText: '取消',
+          confirmButtonText: t('json.msg.confirmPublish'),
+          cancelButtonText: t('json.msg.cancel'),
           type: 'warning'
         }
       )
     } catch {
-      ElMessage.info('已取消发布')
+      ElMessage.info(t('json.msg.cancelled'))
       return
     }
   } else {
@@ -1039,7 +1038,7 @@ const onPushMqtt = async () => {
 
   try {
     publishMqttPayload(store.mqttTopic.trim(), store.payloadObject)
-    ElMessage.success('MQTT 消息已发布')
+    ElMessage.success(t('json.msg.mqttPublished'))
   } catch (err) {
     ElMessage.error(err.message)
   }

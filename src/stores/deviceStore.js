@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { decodeImageDataUrl } from '../utils/imageDecoder.js'
+import { t } from '../i18n/index.js'
 
 const STORAGE_KEYS = {
   SETTINGS: 'ulanzi_device_settings',
@@ -32,7 +33,7 @@ function saveToStorage(key, value) {
     localStorage.setItem(key, JSON.stringify(value))
   } catch (e) {
     if (e.name === 'QuotaExceededError') {
-      ElMessage.error('浏览器本地存储空间已满 (5MB)，请清理部分草稿快照或大体积图片！')
+      ElMessage.error(t('store.msg.storageQuotaExceeded'))
     }
     console.error(`Failed to save ${key} to localStorage:`, e)
   }
@@ -58,19 +59,19 @@ function clampInt32(val, fallback = 0) {
 }
 
 // 统一将新版 2.0.0+ 或旧版 1.x 文本对象归一化为内部标准编辑结构
-function normalizeTextItem(t, fallbackId) {
+function normalizeTextItem(tItem, fallbackId) {
   let fontSize = 'big'
-  if (t.fontSize === 'small' || t.fontSize === 'big') {
-    fontSize = t.fontSize
-  } else if (t.fontHeight === 5) {
+  if (tItem.fontSize === 'small' || tItem.fontSize === 'big') {
+    fontSize = tItem.fontSize
+  } else if (tItem.fontHeight === 5) {
     fontSize = 'small'
-  } else if (t.fontHeight === 10) {
+  } else if (tItem.fontHeight === 10) {
     fontSize = 'big'
   }
 
-  const rawSpacing = typeof t.charSpacing === 'number' ? t.charSpacing : 1
+  const rawSpacing = typeof tItem.charSpacing === 'number' ? tItem.charSpacing : 1
   const charSpacing = Math.max(0, Math.min(10, Math.round(rawSpacing)))
-  const rawSpeed = clampInt32(t.speed, 0)
+  const rawSpeed = clampInt32(tItem.speed, 0)
   const speed = rawSpeed > 0 ? rawSpeed : 0
 
   let rect = { x: 0, y: 0, w: 52, h: 16 }
@@ -81,8 +82,8 @@ function normalizeTextItem(t, fallbackId) {
   let verticalAlign = 'top'
   let verticalOffset = 0
 
-  if ('display' in t) {
-    const disp = t.display && typeof t.display === 'object' && !Array.isArray(t.display) ? t.display : {}
+  if ('display' in tItem) {
+    const disp = tItem.display && typeof tItem.display === 'object' && !Array.isArray(tItem.display) ? tItem.display : {}
     const r = disp.rect && typeof disp.rect === 'object' && !Array.isArray(disp.rect) ? disp.rect : {}
 
     const rx = clampInt32(r.x, 0)
@@ -112,41 +113,41 @@ function normalizeTextItem(t, fallbackId) {
       verticalAlign = disp.vertical
     }
   } else {
-    if (Array.isArray(t.rect) && t.rect.length === 4) {
-      const [rx, ry, rw, rh] = t.rect
+    if (Array.isArray(tItem.rect) && tItem.rect.length === 4) {
+      const [rx, ry, rw, rh] = tItem.rect
       rect = {
         x: clampInt32(rx, 0),
         y: clampInt32(ry, 0),
         w: clampInt32(rw, 52) > 0 ? clampInt32(rw, 52) : 52,
         h: clampInt32(rh, 16) > 0 ? clampInt32(rh, 16) : 16
       }
-    } else if (t.rect && typeof t.rect === 'object') {
+    } else if (tItem.rect && typeof tItem.rect === 'object') {
       rect = {
-        x: clampInt32(t.rect.x, 0),
-        y: clampInt32(t.rect.y, 0),
-        w: clampInt32(t.rect.w, 52) > 0 ? clampInt32(t.rect.w, 52) : 52,
-        h: clampInt32(t.rect.h, 16) > 0 ? clampInt32(t.rect.h, 16) : 16
+        x: clampInt32(tItem.rect.x, 0),
+        y: clampInt32(tItem.rect.y, 0),
+        w: clampInt32(tItem.rect.w, 52) > 0 ? clampInt32(tItem.rect.w, 52) : 52,
+        h: clampInt32(tItem.rect.h, 16) > 0 ? clampInt32(tItem.rect.h, 16) : 16
       }
     }
 
-    if (t.positionMode === 'align') {
+    if (tItem.positionMode === 'align') {
       horizontalMode = 'align'
-      horizontalAlign = ['left', 'center', 'right'].includes(t.align || t.horizontalAlign) ? (t.align || t.horizontalAlign) : 'left'
+      horizontalAlign = ['left', 'center', 'right'].includes(tItem.align || tItem.horizontalAlign) ? (tItem.align || tItem.horizontalAlign) : 'left'
       verticalMode = 'align'
-      verticalAlign = ['top', 'middle', 'bottom'].includes(t.valign || t.verticalAlign) ? (t.valign || t.verticalAlign) : 'top'
-    } else if (t.horizontalMode || t.verticalMode) {
-      horizontalMode = t.horizontalMode === 'offset' ? 'offset' : 'align'
-      horizontalAlign = ['left', 'center', 'right'].includes(t.horizontalAlign) ? t.horizontalAlign : 'left'
-      horizontalOffset = clampInt32(t.horizontalOffset, 0)
-      verticalMode = t.verticalMode === 'offset' ? 'offset' : 'align'
-      verticalAlign = ['top', 'middle', 'bottom'].includes(t.verticalAlign) ? t.verticalAlign : 'top'
-      verticalOffset = clampInt32(t.verticalOffset, 0)
+      verticalAlign = ['top', 'middle', 'bottom'].includes(tItem.valign || tItem.verticalAlign) ? (tItem.valign || tItem.verticalAlign) : 'top'
+    } else if (tItem.horizontalMode || tItem.verticalMode) {
+      horizontalMode = tItem.horizontalMode === 'offset' ? 'offset' : 'align'
+      horizontalAlign = ['left', 'center', 'right'].includes(tItem.horizontalAlign) ? tItem.horizontalAlign : 'left'
+      horizontalOffset = clampInt32(tItem.horizontalOffset, 0)
+      verticalMode = tItem.verticalMode === 'offset' ? 'offset' : 'align'
+      verticalAlign = ['top', 'middle', 'bottom'].includes(tItem.verticalAlign) ? tItem.verticalAlign : 'top'
+      verticalOffset = clampInt32(tItem.verticalOffset, 0)
     } else {
-      const rawX = typeof t.x === 'number' ? t.x : -1000
-      const rawY = typeof t.y === 'number' ? t.y : -1000
+      const rawX = typeof tItem.x === 'number' ? tItem.x : -1000
+      const rawY = typeof tItem.y === 'number' ? tItem.y : -1000
       if (rawX <= -999) {
         horizontalMode = 'align'
-        horizontalAlign = ['left', 'center', 'right'].includes(t.align) ? t.align : 'left'
+        horizontalAlign = ['left', 'center', 'right'].includes(tItem.align) ? tItem.align : 'left'
       } else {
         horizontalMode = 'offset'
         horizontalOffset = clampInt32(rawX, 0)
@@ -154,7 +155,7 @@ function normalizeTextItem(t, fallbackId) {
 
       if (rawY <= -999) {
         verticalMode = 'align'
-        verticalAlign = ['top', 'middle', 'bottom'].includes(t.valign) ? t.valign : 'top'
+        verticalAlign = ['top', 'middle', 'bottom'].includes(tItem.valign) ? tItem.valign : 'top'
       } else {
         verticalMode = 'offset'
         verticalOffset = clampInt32(rawY, 0)
@@ -163,11 +164,11 @@ function normalizeTextItem(t, fallbackId) {
   }
 
   return {
-    id: t.id ?? fallbackId,
-    visible: t.visible !== undefined ? Boolean(t.visible) : true,
-    content: sanitizeAllowedText(t.content || ''),
+    id: tItem.id ?? fallbackId,
+    visible: tItem.visible !== undefined ? Boolean(tItem.visible) : true,
+    content: sanitizeAllowedText(tItem.content || ''),
     fontSize,
-    color: t.color || '#FFFFFF',
+    color: tItem.color || '#FFFFFF',
     charSpacing,
     speed,
     rect,
@@ -259,19 +260,16 @@ export const useDeviceStore = defineStore('device', () => {
     if (base.appVer) deviceAppVer.value = String(base.appVer).trim()
     if (base.mcuVer) deviceMcuVer.value = String(base.mcuVer).trim()
     if (base.mac) deviceMac.value = String(base.mac).trim()
-    // 兼容部分固件在 getBase 中附带电量字段
     updateDeviceStateInfo(base)
   }
 
-const updateDeviceStateInfo = (stateObj) => {
+  const updateDeviceStateInfo = (stateObj) => {
     if (!stateObj || typeof stateObj !== 'object') return
 
-    // 同步电量 (0-100)
     if (typeof stateObj.battery === 'number' && !isNaN(stateObj.battery)) {
       deviceBattery.value = Math.max(0, Math.min(100, Math.round(stateObj.battery)))
     }
 
-    // 同步设备当前屏幕亮度到滑块 (5-100)
     if (typeof stateObj.brightness === 'number' && !isNaN(stateObj.brightness)) {
       const clampedBri = Math.max(5, Math.min(100, Math.round(stateObj.brightness)))
       brightness.value = clampedBri
@@ -336,7 +334,7 @@ const updateDeviceStateInfo = (stateObj) => {
   const rawStoredTexts = loadFromStorage(STORAGE_KEYS.TEXT_ITEMS, defaultTextItems)
   const textItems = ref(
     Array.isArray(rawStoredTexts)
-      ? rawStoredTexts.map((t, idx) => normalizeTextItem(t, Date.now() + idx))
+      ? rawStoredTexts.map((item, idx) => normalizeTextItem(item, Date.now() + idx))
       : defaultTextItems
   )
 
@@ -531,8 +529,8 @@ const updateDeviceStateInfo = (stateObj) => {
       }
 
       if (Array.isArray(obj.text)) {
-        textItems.value = obj.text.map((t, idx) =>
-          normalizeTextItem(t, textItems.value[idx]?.id ?? (Date.now() + idx))
+        textItems.value = obj.text.map((item, idx) =>
+          normalizeTextItem(item, textItems.value[idx]?.id ?? (Date.now() + idx))
         )
       } else if (obj.text === undefined) {
         textItems.value = []
@@ -586,10 +584,10 @@ const updateDeviceStateInfo = (stateObj) => {
               id: Date.now() + 500 + idx,
               visible: true,
               name: decoded.isGif
-                ? `GIF 动图 #${idx + 1}`
+                ? t('store.image.defaultGif', { index: idx + 1 })
                 : decoded.mime === 'image/jpeg'
-                  ? `JPEG 图像 #${idx + 1}`
-                  : `PNG 图像 #${idx + 1}`,
+                  ? t('store.image.defaultJpeg', { index: idx + 1 })
+                  : t('store.image.defaultPng', { index: idx + 1 }),
               isGif: decoded.isGif,
               width: decoded.width,
               height: decoded.height,
@@ -722,7 +720,7 @@ const updateDeviceStateInfo = (stateObj) => {
     }
   }
 
-const saveSnapshot = (name) => {
+  const saveSnapshot = (name) => {
     const serializedImages = imageItems.value.map((item) => ({
       id: item.id,
       visible: item.visible,
@@ -738,10 +736,8 @@ const saveSnapshot = (name) => {
 
     snapshots.value.push({
       id: Date.now(),
-      name: name || `方案 ${snapshots.value.length + 1}`,
-      // 保留标准协议载荷（用于单文件下载直接下发硬件，及兼容展示）
+      name: name || t('store.snapshot.defaultName', { index: snapshots.value.length + 1 }),
       data: JSON.parse(JSON.stringify(payloadObject.value)),
-      // 完整工作区状态（包含所有显示与隐藏图层及 duration）
       workspace: {
         duration: clampInt32(duration.value, 0),
         textItems: JSON.parse(JSON.stringify(textItems.value)),
@@ -754,7 +750,6 @@ const saveSnapshot = (name) => {
   const loadSnapshot = async (snapshot) => {
     if (!snapshot) return
 
-    // 1. 新版快照：包含完整 workspace（含隐藏图层）
     if (snapshot.workspace && typeof snapshot.workspace === 'object') {
       const ws = snapshot.workspace
       editingDbIndex.value = null
@@ -764,8 +759,8 @@ const saveSnapshot = (name) => {
       duration.value = typeof ws.duration === 'number' ? clampInt32(ws.duration, 0) : 0
 
       if (Array.isArray(ws.textItems)) {
-        textItems.value = ws.textItems.map((t, idx) =>
-          normalizeTextItem(t, Date.now() + idx)
+        textItems.value = ws.textItems.map((item, idx) =>
+          normalizeTextItem(item, Date.now() + idx)
         )
       } else {
         textItems.value = []
@@ -820,10 +815,10 @@ const saveSnapshot = (name) => {
               name:
                 imgObj.name ||
                 (decoded.isGif
-                  ? `GIF 动图 #${idx + 1}`
+                  ? t('store.image.defaultGif', { index: idx + 1 })
                   : decoded.mime === 'image/jpeg'
-                    ? `JPEG 图像 #${idx + 1}`
-                    : `PNG 图像 #${idx + 1}`),
+                    ? t('store.image.defaultJpeg', { index: idx + 1 })
+                    : t('store.image.defaultPng', { index: idx + 1 })),
               isGif: decoded.isGif,
               width: decoded.width,
               height: decoded.height,
@@ -842,7 +837,6 @@ const saveSnapshot = (name) => {
       return
     }
 
-    // 2. 兼容旧版快照或内置模板（仅有标准 payload data）
     if (snapshot.data) {
       await updateFromJson(JSON.stringify(snapshot.data))
     }

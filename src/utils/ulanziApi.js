@@ -1,4 +1,5 @@
 import mqtt from 'mqtt'
+import { t } from '../i18n/index.js'
 
 let mqttClient = null
 let activePrefix = ''
@@ -28,9 +29,9 @@ async function sendDeviceRequest(url, options = {}, timeoutMs = 5000) {
   } catch (err) {
     clearTimeout(timer)
     if (err.name === 'AbortError') {
-      throw new Error(`连接超时: 设备未响应 (${timeoutMs / 1000}s)`)
+      throw new Error(t('api.msg.timeout', { sec: timeoutMs / 1000 }))
     }
-    throw new Error(`网络请求异常: ${err.message}`)
+    throw new Error(t('api.msg.networkError', { error: err.message }))
   }
 }
 
@@ -67,20 +68,20 @@ export async function switchCustomApp(ip, appName, timeoutMs = 4000) {
     const trimmed = text.trim()
 
     if (res.status === 404) {
-      throw new Error(`设备中不存在应用 "${appName}" (HTTP 404)，请先推送该应用或检查名称`)
+      throw new Error(t('api.msg.appNotFound', { appName }))
     }
     if (!res.ok) {
-      throw new Error(`切换失败 (HTTP ${res.status})${trimmed ? `: ${trimmed}` : ''}`)
+      throw new Error(t('api.msg.switchFailed', { status: res.status, detail: trimmed ? `: ${trimmed}` : '' }))
     }
     if (trimmed.startsWith('<!doctype') || trimmed.startsWith('<html')) {
-      throw new Error('反代路径 (/device-proxy/) 未生效，网关返回了 HTML 页面，请检查 Nginx 代理规则')
+      throw new Error(t('api.msg.proxyHtmlError'))
     }
 
     return { success: true, code: res.status, raw: trimmed }
   } catch (err) {
     clearTimeout(timer)
     if (err.name === 'AbortError') {
-      throw new Error(`连接超时: 设备未响应 (${timeoutMs / 1000}s)`)
+      throw new Error(t('api.msg.timeout', { sec: timeoutMs / 1000 }))
     }
     throw err
   }
@@ -132,7 +133,6 @@ async function fetchDeviceJsonViaProxy(ip, apiPath, timeoutMs = 3000) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
 
-  // 统一走根路径 /device-proxy/，与软路由 Nginx (default.conf) 及 Docker Nginx 保持一致
   const useProxy = window.location.protocol === 'http:' || window.location.protocol === 'https:'
   const targetUrl = useProxy
     ? `/device-proxy/${ip}/${apiPath}`
@@ -149,17 +149,17 @@ async function fetchDeviceJsonViaProxy(ip, apiPath, timeoutMs = 3000) {
     }
     const text = await res.text()
     if (!text) {
-      throw new Error('设备返回空响应体')
+      throw new Error(t('api.msg.emptyResponse'))
     }
     const trimmed = text.trim()
     if (trimmed.startsWith('<!doctype') || trimmed.startsWith('<html') || trimmed.startsWith('<')) {
-      throw new Error('反代路径 (/device-proxy/) 未生效，网关返回了 HTML 页面，请检查 Nginx 代理规则')
+      throw new Error(t('api.msg.proxyHtmlError'))
     }
     return JSON.parse(trimmed)
   } catch (err) {
     clearTimeout(timer)
     if (err.name === 'AbortError') {
-      throw new Error('连接超时，请检查设备 IP 是否在线')
+      throw new Error(t('api.msg.connectTimeout'))
     }
     throw err
   }
@@ -232,7 +232,7 @@ export function connectMqtt(wsUrl, options = {}, onStatusChange, onTelemetryMess
 
 export function publishMqttPayload(topic, payload) {
   if (!mqttClient || !mqttClient.connected) {
-    throw new Error('MQTT 未连接，无法下发')
+    throw new Error(t('api.msg.mqttNotConnected'))
   }
   const payloadStr = JSON.stringify(payload)
   mqttClient.publish(topic, payloadStr, { qos: 0 })

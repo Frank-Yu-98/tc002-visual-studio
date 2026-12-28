@@ -8,33 +8,33 @@
         </el-icon>
         <div class="duration-text-group">
           <div class="duration-title-row">
-            <span class="duration-title">App 存活时间 (duration)</span>
+            <span class="duration-title">{{ t('panel.duration.title') }}</span>
             <el-tag size="small" effect="plain" :type="store.duration > 0 ? 'warning' : 'success'"
               class="duration-badge">
-              {{ store.duration > 0 ? `${store.duration}s 后销毁` : '永久驻留' }}
+              {{ store.duration > 0 ? t('panel.duration.destroyAfter', { sec: store.duration }) : t('panel.duration.permanent') }}
             </el-tag>
           </div>
-          <span class="duration-desc">0 = 永久；正数到期自动销毁</span>
+          <span class="duration-desc">{{ t('panel.duration.desc') }}</span>
         </div>
       </div>
 
       <div class="duration-card-right">
         <el-input-number size="small" v-model="store.duration" :min="0" :max="86400" :step="10"
-          style="width: 92px !important;" />
+          style="width: 100px !important;" />
         <el-dropdown size="small" trigger="click" @command="(sec) => (store.duration = sec)">
           <el-button size="small" plain class="quick-select-btn">
-            <span>快捷</span>
+            <span>{{ t('panel.duration.quick') }}</span>
             <el-icon class="el-icon--right">
               <ArrowDown />
             </el-icon>
           </el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item :command="0">0s (永久存在)</el-dropdown-item>
-              <el-dropdown-item :command="10" divided>10s 后自动销毁</el-dropdown-item>
-              <el-dropdown-item :command="30">30s 后自动销毁</el-dropdown-item>
-              <el-dropdown-item :command="60">60s 后自动销毁</el-dropdown-item>
-              <el-dropdown-item :command="300">300s (5 分钟)</el-dropdown-item>
+              <el-dropdown-item :command="0">{{ t('panel.duration.opt0') }}</el-dropdown-item>
+              <el-dropdown-item :command="10" divided>{{ t('panel.duration.opt10') }}</el-dropdown-item>
+              <el-dropdown-item :command="30">{{ t('panel.duration.opt30') }}</el-dropdown-item>
+              <el-dropdown-item :command="60">{{ t('panel.duration.opt60') }}</el-dropdown-item>
+              <el-dropdown-item :command="300">{{ t('panel.duration.opt300') }}</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -43,17 +43,17 @@
 
     <el-tabs v-model="activeTab" class="custom-tabs">
       <!-- 1. Text 文本列表 -->
-      <el-tab-pane label="文本 (Text)" name="text" class="tab-pane-content">
+      <el-tab-pane :label="t('panel.tab.text')" name="text" class="tab-pane-content">
         <div class="compact-notice-bar">
           <div class="notice-header" @click="showTextTip = !showTextTip">
             <div class="notice-left">
               <el-icon class="notice-icon">
                 <InfoFilled />
               </el-icon>
-              <span class="notice-title">2.0.0+ 图层与渲染规范</span>
+              <span class="notice-title">{{ t('panel.text.specTitle') }}</span>
             </div>
             <el-button link size="small" class="notice-toggle-btn">
-              <span>{{ showTextTip ? '收起' : '展开' }}</span>
+              <span>{{ showTextTip ? t('panel.collapse') : t('panel.expand') }}</span>
               <el-icon class="el-icon--right">
                 <ArrowUp v-if="showTextTip" />
                 <ArrowDown v-else />
@@ -61,18 +61,18 @@
             </el-button>
           </div>
           <div v-show="showTextTip" class="notice-body">
-            渲染顺序：Image（底层）→ Text（中层）→ Draw（顶层）；支持 display 独立矩形布局、speed 独立滚动及 ℃/℉ 温度单位。
+            {{ t('panel.text.specBody') }}
           </div>
         </div>
 
         <div class="tab-actions between-actions">
           <div class="collapse-all-btns">
-            <el-button size="small" link @click="setAllTextCollapsed(true)">全部折叠</el-button>
+            <el-button size="small" link @click="setAllTextCollapsed(true)">{{ t('panel.collapseAll') }}</el-button>
             <span class="mini-divider">|</span>
-            <el-button size="small" link @click="setAllTextCollapsed(false)">全部展开</el-button>
+            <el-button size="small" link @click="setAllTextCollapsed(false)">{{ t('panel.expandAll') }}</el-button>
           </div>
           <el-button size="small" type="primary" @click="handleAddText">
-            + 添加文本段落
+            {{ t('panel.text.add') }}
           </el-button>
         </div>
 
@@ -83,44 +83,47 @@
             <div class="item-card-header" :class="{ 'collapsed-header': isCardCollapsed(item.id) }">
               <div class="header-left">
                 <el-button link size="small" class="collapse-arrow-btn"
-                  :title="isCardCollapsed(item.id) ? '展开编辑面板' : '折叠面板'" @click="toggleCardCollapse(item.id)">
+                  :title="isCardCollapsed(item.id) ? t('panel.expandPanel') : t('panel.collapsePanel')"
+                  @click="toggleCardCollapse(item.id)">
                   <el-icon>
                     <ArrowRight v-if="isCardCollapsed(item.id)" />
                     <ArrowDown v-else />
                   </el-icon>
                 </el-button>
 
-                <el-switch v-model="item.visible" size="small" inline-prompt active-text="显示" inactive-text="隐藏"
-                  class="vis-switch" @change="(val) => handleVisibilityAutoCollapse(item.id, val)" />
+                <el-switch v-model="item.visible" size="small" inline-prompt :active-text="t('panel.visible')"
+                  :inactive-text="t('panel.hidden')" class="vis-switch"
+                  @change="(val) => handleVisibilityAutoCollapse(item.id, val)" />
                 <span class="card-title" @click="toggleCardCollapse(item.id)">#{{ idx + 1 }}</span>
 
                 <span v-if="isCardCollapsed(item.id)" class="collapsed-summary"
                   :style="{ color: item.color || '#cfd3dc' }" @click="toggleCardCollapse(item.id)">
-                  "{{ item.content || '空' }}" · {{ item.fontSize }}
+                  "{{ item.content || t('panel.emptyText') }}" · {{ item.fontSize }}
                 </span>
               </div>
 
               <div class="header-right">
                 <el-button-group size="small">
-                  <el-tooltip content="上移图层" placement="top" :show-after="300">
+                  <el-tooltip :content="t('panel.moveUp')" placement="top" :show-after="300">
                     <el-button :disabled="idx === 0" :icon="Top" class="action-btn"
                       @click="store.moveTextItem(idx, -1)" />
                   </el-tooltip>
 
-                  <el-tooltip content="下移图层" placement="top" :show-after="300">
+                  <el-tooltip :content="t('panel.moveDown')" placement="top" :show-after="300">
                     <el-button :disabled="idx === store.textItems.length - 1" :icon="Bottom" class="action-btn"
                       @click="store.moveTextItem(idx, 1)" />
                   </el-tooltip>
 
-                  <el-tooltip content="复制该文本段落" placement="top" :show-after="300">
+                  <el-tooltip :content="t('panel.text.duplicateTip')" placement="top" :show-after="300">
                     <el-button :icon="CopyDocument" class="action-btn" @click="handleDuplicateText(idx)" />
                   </el-tooltip>
 
-                  <el-popconfirm title="确认删除该文本段落？" confirm-button-text="删除" cancel-button-text="取消"
-                    confirm-button-type="danger" @confirm="store.removeTextItem(idx)">
+                  <el-popconfirm :title="t('panel.deleteConfirm')" :confirm-button-text="t('panel.confirmDelete')"
+                    :cancel-button-text="t('panel.cancel')" confirm-button-type="danger"
+                    @confirm="store.removeTextItem(idx)">
                     <template #reference>
                       <el-button type="danger" plain :icon="Delete" class="action-btn del-btn">
-                        删除
+                        {{ t('panel.delete') }}
                       </el-button>
                     </template>
                   </el-popconfirm>
@@ -132,7 +135,7 @@
               <div class="form-row">
                 <div class="form-col">
                   <div class="label-with-quick">
-                    <label>文本内容 (ASCII 及 ℃ / ℉)</label>
+                    <label>{{ t('panel.text.contentLabel') }}</label>
                     <div class="temp-quick-btns">
                       <el-button size="small" plain class="mini-glyph-btn" @click="appendTempChar(item, '℃')">
                         + ℃
@@ -142,26 +145,26 @@
                       </el-button>
                     </div>
                   </div>
-                  <el-input size="small" v-model="item.content" maxlength="128" placeholder="HELLO / 23℃"
-                    @input="(val) => handleTextInput(item, val)" />
+                  <el-input size="small" v-model="item.content" maxlength="128"
+                    :placeholder="t('panel.text.contentPlaceholder')" @input="(val) => handleTextInput(item, val)" />
                 </div>
               </div>
 
               <div class="form-row">
                 <div class="form-col" style="flex: 1.15;">
-                  <label>字号 (fontSize)</label>
+                  <label>{{ t('panel.text.fontSizeLabel') }}</label>
                   <el-select size="small" v-model="item.fontSize">
-                    <el-option label="big (10px 大号)" value="big" />
-                    <el-option label="small (5px 小号)" value="small" />
+                    <el-option :label="t('panel.text.fontBig')" value="big" />
+                    <el-option :label="t('panel.text.fontSmall')" value="small" />
                   </el-select>
                 </div>
                 <div class="form-col" style="flex: 0.9;">
-                  <label>字间距</label>
+                  <label>{{ t('panel.text.charSpacing') }}</label>
                   <el-input-number size="small" v-model="item.charSpacing" :min="0" :max="10" />
                 </div>
                 <div class="form-col" style="flex: 1.1;">
-                  <el-tooltip content="毫秒/像素，仅文本宽度超出 display.rect.w 时独立循环左移滚动；0 表示静态不滚动" placement="top">
-                    <label>滚动速度 (ms/px)</label>
+                  <el-tooltip :content="t('panel.text.speedTip')" placement="top">
+                    <label>{{ t('panel.text.speedLabel') }}</label>
                   </el-tooltip>
                   <el-input-number size="small" v-model="item.speed" :min="0" :max="2000" :step="10" />
                 </div>
@@ -169,37 +172,37 @@
 
               <div class="rect-config-block">
                 <div class="rect-header">
-                  <label>显示视口 display.rect {x, y, w, h} (超界裁剪)</label>
+                  <label>{{ t('panel.text.rectLabel') }}</label>
                   <el-button-group size="small">
-                    <el-tooltip content="重置为全屏 52×16 视口" placement="top" :show-after="300">
+                    <el-tooltip :content="t('panel.text.resetRectTip')" placement="top" :show-after="300">
                       <el-button :icon="FullScreen" class="rect-btn" @click="resetRect(item)">
-                        全屏
+                        {{ t('panel.text.fullScreen') }}
                       </el-button>
                     </el-tooltip>
-                    <el-tooltip content="在屏幕上拾取矩形左上角起点" placement="top" :show-after="300">
+                    <el-tooltip :content="t('panel.text.pickRectTip')" placement="top" :show-after="300">
                       <el-button :type="isTargetActive('text', idx, 'rect_origin') ? 'danger' : 'primary'"
                         :plain="!isTargetActive('text', idx, 'rect_origin')" :icon="Aim" class="rect-btn"
                         @click="togglePick('text', idx, 'rect_origin')">
-                        {{ isTargetActive('text', idx, 'rect_origin') ? '取点中...' : '取起点' }}
+                        {{ isTargetActive('text', idx, 'rect_origin') ? t('panel.picking') : t('panel.pickOrigin') }}
                       </el-button>
                     </el-tooltip>
                   </el-button-group>
                 </div>
                 <div class="form-row" style="margin-bottom: 0;">
                   <div class="form-col">
-                    <span class="sub-input-label">起点 X</span>
+                    <span class="sub-input-label">{{ t('panel.rectX') }}</span>
                     <el-input-number size="small" v-model="item.rect.x" :min="-52" :max="51" />
                   </div>
                   <div class="form-col">
-                    <span class="sub-input-label">起点 Y</span>
+                    <span class="sub-input-label">{{ t('panel.rectY') }}</span>
                     <el-input-number size="small" v-model="item.rect.y" :min="-16" :max="15" />
                   </div>
                   <div class="form-col">
-                    <span class="sub-input-label">宽度 W</span>
+                    <span class="sub-input-label">{{ t('panel.rectW') }}</span>
                     <el-input-number size="small" v-model="item.rect.w" :min="1" :max="52" />
                   </div>
                   <div class="form-col">
-                    <span class="sub-input-label">高度 H</span>
+                    <span class="sub-input-label">{{ t('panel.rectH') }}</span>
                     <el-input-number size="small" v-model="item.rect.h" :min="1" :max="16" />
                   </div>
                 </div>
@@ -207,18 +210,18 @@
 
               <div class="form-row">
                 <div class="form-col" style="flex: 1.05;">
-                  <label>水平定位 (horizontal)</label>
+                  <label>{{ t('panel.text.hModeLabel') }}</label>
                   <el-select size="small" v-model="item.horizontalMode">
-                    <el-option label="区域对齐" value="align" />
-                    <el-option label="相对偏移 (px)" value="offset" />
+                    <el-option :label="t('panel.alignMode')" value="align" />
+                    <el-option :label="t('panel.offsetMode')" value="offset" />
                   </el-select>
                 </div>
                 <div class="form-col" style="flex: 1.15;">
-                  <label>{{ item.horizontalMode === 'align' ? '水平对齐方式' : '相对 rect.x 偏移' }}</label>
+                  <label>{{ item.horizontalMode === 'align' ? t('panel.text.hAlignLabel') : t('panel.text.hOffsetLabel') }}</label>
                   <el-select v-if="item.horizontalMode === 'align'" size="small" v-model="item.horizontalAlign">
-                    <el-option label="靠左 (left)" value="left" />
-                    <el-option label="居中 (center)" value="center" />
-                    <el-option label="靠右 (right)" value="right" />
+                    <el-option :label="t('panel.alignLeft')" value="left" />
+                    <el-option :label="t('panel.alignCenter')" value="center" />
+                    <el-option :label="t('panel.alignRight')" value="right" />
                   </el-select>
                   <el-input-number v-else size="small" v-model="item.horizontalOffset" :min="-52" :max="51" />
                 </div>
@@ -226,18 +229,18 @@
 
               <div class="form-row">
                 <div class="form-col" style="flex: 1.05;">
-                  <label>垂直定位 (vertical)</label>
+                  <label>{{ t('panel.text.vModeLabel') }}</label>
                   <el-select size="small" v-model="item.verticalMode">
-                    <el-option label="区域对齐" value="align" />
-                    <el-option label="相对偏移 (px)" value="offset" />
+                    <el-option :label="t('panel.alignMode')" value="align" />
+                    <el-option :label="t('panel.offsetMode')" value="offset" />
                   </el-select>
                 </div>
                 <div class="form-col" style="flex: 1.15;">
-                  <label>{{ item.verticalMode === 'align' ? '垂直对齐方式' : '相对 rect.y 偏移' }}</label>
+                  <label>{{ item.verticalMode === 'align' ? t('panel.text.vAlignLabel') : t('panel.text.vOffsetLabel') }}</label>
                   <el-select v-if="item.verticalMode === 'align'" size="small" v-model="item.verticalAlign">
-                    <el-option label="靠顶 (top)" value="top" />
-                    <el-option label="居中 (middle)" value="middle" />
-                    <el-option label="靠底 (bottom)" value="bottom" />
+                    <el-option :label="t('panel.alignTop')" value="top" />
+                    <el-option :label="t('panel.alignMiddle')" value="middle" />
+                    <el-option :label="t('panel.alignBottom')" value="bottom" />
                   </el-select>
                   <el-input-number v-else size="small" v-model="item.verticalOffset" :min="-16" :max="15" />
                 </div>
@@ -245,7 +248,7 @@
 
               <div class="form-row" style="margin-top: 4px; margin-bottom: 0; align-items: center;">
                 <div class="form-col">
-                  <label>文字颜色</label>
+                  <label>{{ t('panel.text.colorLabel') }}</label>
                   <div class="color-picker-wrap">
                     <el-color-picker size="small" v-model="item.color" />
                     <span class="color-code">{{ item.color }}</span>
@@ -256,7 +259,7 @@
                   <el-button size="small" :type="isTargetActive('text', idx, 'point') ? 'danger' : 'primary'"
                     :plain="!isTargetActive('text', idx, 'point')" :icon="Aim"
                     @click="togglePick('text', idx, 'point')">
-                    {{ isTargetActive('text', idx, 'point') ? '点击屏幕定偏移...' : '屏幕取文字起点' }}
+                    {{ isTargetActive('text', idx, 'point') ? t('panel.text.pickPointActive') : t('panel.text.pickPoint') }}
                   </el-button>
                 </div>
               </div>
@@ -266,17 +269,17 @@
       </el-tab-pane>
 
       <!-- 2. Draw 绘制指令 -->
-      <el-tab-pane label="绘制 (Draw)" name="draw" class="tab-pane-content">
+      <el-tab-pane :label="t('panel.tab.draw')" name="draw" class="tab-pane-content">
         <div class="compact-notice-bar">
           <div class="notice-header" @click="showDrawTip = !showDrawTip">
             <div class="notice-left">
               <el-icon class="notice-icon">
                 <InfoFilled />
               </el-icon>
-              <span class="notice-title">硬件图层层级规则</span>
+              <span class="notice-title">{{ t('panel.draw.layerTitle') }}</span>
             </div>
             <el-button link size="small" class="notice-toggle-btn">
-              <span>{{ showDrawTip ? '收起' : '展开' }}</span>
+              <span>{{ showDrawTip ? t('panel.collapse') : t('panel.expand') }}</span>
               <el-icon class="el-icon--right">
                 <ArrowUp v-if="showDrawTip" />
                 <ArrowDown v-else />
@@ -284,36 +287,36 @@
             </el-button>
           </div>
           <div v-show="showDrawTip" class="notice-body">
-            实机渲染顺序：Image（底层）→ Text（中层）→ Draw（顶层），Draw 位于最顶层会覆盖下方元素。
+            {{ t('panel.draw.layerBody') }}
           </div>
         </div>
 
         <div class="tab-actions draw-actions">
           <div class="left-meta-group">
             <span class="limit-indicator" :class="{ 'is-limit': store.drawItems.length >= 32 }">
-              指令: {{ store.drawItems.length }}/32
+              {{ t('panel.draw.count', { count: store.drawItems.length }) }}
             </span>
             <span class="mini-divider">|</span>
-            <el-button size="small" link @click="setAllDrawCollapsed(true)">全折叠</el-button>
-            <el-button size="small" link @click="setAllDrawCollapsed(false)">全展开</el-button>
+            <el-button size="small" link @click="setAllDrawCollapsed(true)">{{ t('panel.collapseShort') }}</el-button>
+            <el-button size="small" link @click="setAllDrawCollapsed(false)">{{ t('panel.expandShort') }}</el-button>
           </div>
 
-          <el-tooltip :content="'已达官方单应用上限 (最多 32 个绘制指令)'" :disabled="store.drawItems.length < 32" placement="top">
+          <el-tooltip :content="t('panel.draw.limitTip')" :disabled="store.drawItems.length < 32" placement="top">
             <div>
               <el-dropdown @command="handleAddDraw" :disabled="store.drawItems.length >= 32">
                 <el-button size="small" type="primary" :disabled="store.drawItems.length >= 32">
-                  + 添加绘图指令
+                  {{ t('panel.draw.add') }}
                 </el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item command="dp">单点 (dp)</el-dropdown-item>
-                    <el-dropdown-item command="dl">直线 (dl)</el-dropdown-item>
-                    <el-dropdown-item command="dr">空心矩形 (dr)</el-dropdown-item>
-                    <el-dropdown-item command="df">填充矩形 (df)</el-dropdown-item>
-                    <el-dropdown-item command="dc">空心圆 (dc)</el-dropdown-item>
-                    <el-dropdown-item command="dfc">填充圆 (dfc)</el-dropdown-item>
-                    <el-dropdown-item command="dt" divided>绘图文本 (dt)</el-dropdown-item>
-                    <el-dropdown-item command="db">位图 (db)</el-dropdown-item>
+                    <el-dropdown-item command="dp">{{ t('panel.draw.cmd.dp') }}</el-dropdown-item>
+                    <el-dropdown-item command="dl">{{ t('panel.draw.cmd.dl') }}</el-dropdown-item>
+                    <el-dropdown-item command="dr">{{ t('panel.draw.cmd.dr') }}</el-dropdown-item>
+                    <el-dropdown-item command="df">{{ t('panel.draw.cmd.df') }}</el-dropdown-item>
+                    <el-dropdown-item command="dc">{{ t('panel.draw.cmd.dc') }}</el-dropdown-item>
+                    <el-dropdown-item command="dfc">{{ t('panel.draw.cmd.dfc') }}</el-dropdown-item>
+                    <el-dropdown-item command="dt" divided>{{ t('panel.draw.cmd.dt') }}</el-dropdown-item>
+                    <el-dropdown-item command="db">{{ t('panel.draw.cmd.db') }}</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
@@ -328,15 +331,17 @@
             <div class="item-card-header" :class="{ 'collapsed-header': isCardCollapsed(item.id) }">
               <div class="header-left">
                 <el-button link size="small" class="collapse-arrow-btn"
-                  :title="isCardCollapsed(item.id) ? '展开编辑面板' : '折叠面板'" @click="toggleCardCollapse(item.id)">
+                  :title="isCardCollapsed(item.id) ? t('panel.expandPanel') : t('panel.collapsePanel')"
+                  @click="toggleCardCollapse(item.id)">
                   <el-icon>
                     <ArrowRight v-if="isCardCollapsed(item.id)" />
                     <ArrowDown v-else />
                   </el-icon>
                 </el-button>
 
-                <el-switch v-model="item.visible" size="small" inline-prompt active-text="显示" inactive-text="隐藏"
-                  class="vis-switch" @change="(val) => handleVisibilityAutoCollapse(item.id, val)" />
+                <el-switch v-model="item.visible" size="small" inline-prompt :active-text="t('panel.visible')"
+                  :inactive-text="t('panel.hidden')" class="vis-switch"
+                  @change="(val) => handleVisibilityAutoCollapse(item.id, val)" />
                 <span class="card-title" @click="toggleCardCollapse(item.id)">#{{ idx + 1 }}</span>
                 <el-tag size="small" effect="dark" type="info" @click="toggleCardCollapse(item.id)">
                   {{ getDrawTypeName(item.type) }}
@@ -344,27 +349,28 @@
               </div>
               <div class="header-right">
                 <el-button-group size="small">
-                  <el-tooltip content="上移图层" placement="top" :show-after="300">
+                  <el-tooltip :content="t('panel.moveUp')" placement="top" :show-after="300">
                     <el-button :disabled="idx === 0" :icon="Top" class="action-btn"
                       @click="store.moveDrawItem(idx, -1)" />
                   </el-tooltip>
 
-                  <el-tooltip content="下移图层" placement="top" :show-after="300">
+                  <el-tooltip :content="t('panel.moveDown')" placement="top" :show-after="300">
                     <el-button :disabled="idx === store.drawItems.length - 1" :icon="Bottom" class="action-btn"
                       @click="store.moveDrawItem(idx, 1)" />
                   </el-tooltip>
 
-                  <el-tooltip :content="store.drawItems.length >= 32 ? '已达 32 条指令上限' : '复制该绘图指令'" placement="top"
-                    :show-after="300">
+                  <el-tooltip :content="store.drawItems.length >= 32 ? t('panel.draw.limitTip') : t('panel.draw.duplicateTip')"
+                    placement="top" :show-after="300">
                     <el-button :disabled="store.drawItems.length >= 32" :icon="CopyDocument" class="action-btn"
                       @click="handleDuplicateDraw(idx)" />
                   </el-tooltip>
 
-                  <el-popconfirm title="确认删除该绘图指令？" confirm-button-text="删除" cancel-button-text="取消"
-                    confirm-button-type="danger" @confirm="store.removeDrawItem(idx)">
+                  <el-popconfirm :title="t('panel.draw.deleteConfirm')" :confirm-button-text="t('panel.confirmDelete')"
+                    :cancel-button-text="t('panel.cancel')" confirm-button-type="danger"
+                    @confirm="store.removeDrawItem(idx)">
                     <template #reference>
                       <el-button type="danger" plain :icon="Delete" class="action-btn del-btn">
-                        删除
+                        {{ t('panel.delete') }}
                       </el-button>
                     </template>
                   </el-popconfirm>
@@ -387,11 +393,11 @@
                     <label>&nbsp;</label>
                     <el-button size="small" :type="isTargetActive('draw', idx, 'dp_point') ? 'danger' : 'primary'"
                       :plain="!isTargetActive('draw', idx, 'dp_point')" @click="togglePick('draw', idx, 'dp_point')">
-                      屏幕取点
+                      {{ t('panel.draw.pickPoint') }}
                     </el-button>
                   </div>
                   <div class="form-col" style="flex: 0 0 40px;">
-                    <label>颜色</label>
+                    <label>{{ t('panel.color') }}</label>
                     <el-color-picker size="small" v-model="item.params[2]" />
                   </div>
                 </div>
@@ -400,7 +406,7 @@
               <template v-else-if="item.type === 'dl'">
                 <div class="form-row">
                   <div class="form-col">
-                    <label>起点 X0, Y0</label>
+                    <label>{{ t('panel.draw.startXY') }}</label>
                     <div class="param-pair">
                       <el-input-number size="small" v-model="item.params[0]" :min="0" :max="51" />
                       <el-input-number size="small" v-model="item.params[1]" :min="0" :max="15" />
@@ -410,13 +416,13 @@
                     <label>&nbsp;</label>
                     <el-button size="small" :type="isTargetActive('draw', idx, 'dl_start') ? 'danger' : 'primary'"
                       :plain="!isTargetActive('draw', idx, 'dl_start')" @click="togglePick('draw', idx, 'dl_start')">
-                      取起点
+                      {{ t('panel.pickOrigin') }}
                     </el-button>
                   </div>
                 </div>
                 <div class="form-row" style="margin-top: 8px;">
                   <div class="form-col">
-                    <label>终点 X1, Y1</label>
+                    <label>{{ t('panel.draw.endXY') }}</label>
                     <div class="param-pair">
                       <el-input-number size="small" v-model="item.params[2]" :min="0" :max="51" />
                       <el-input-number size="small" v-model="item.params[3]" :min="0" :max="15" />
@@ -426,13 +432,13 @@
                     <label>&nbsp;</label>
                     <el-button size="small" :type="isTargetActive('draw', idx, 'dl_end') ? 'danger' : 'primary'"
                       :plain="!isTargetActive('draw', idx, 'dl_end')" @click="togglePick('draw', idx, 'dl_end')">
-                      取终点
+                      {{ t('panel.draw.pickEnd') }}
                     </el-button>
                   </div>
                 </div>
                 <div class="form-row" style="margin-top: 8px;">
                   <div class="form-col">
-                    <label>线条颜色</label>
+                    <label>{{ t('panel.draw.lineColor') }}</label>
                     <div class="color-picker-wrap">
                       <el-color-picker size="small" v-model="item.params[4]" />
                       <span class="color-code">{{ item.params[4] }}</span>
@@ -444,7 +450,7 @@
               <template v-else-if="item.type === 'dr' || item.type === 'df'">
                 <div class="form-row">
                   <div class="form-col">
-                    <label>起始 X, Y</label>
+                    <label>{{ t('panel.draw.originXY') }}</label>
                     <div class="param-pair">
                       <el-input-number size="small" v-model="item.params[0]" :min="0" :max="51" />
                       <el-input-number size="small" v-model="item.params[1]" :min="0" :max="15" />
@@ -455,20 +461,20 @@
                     <el-button size="small" :type="isTargetActive('draw', idx, 'rect_origin') ? 'danger' : 'primary'"
                       :plain="!isTargetActive('draw', idx, 'rect_origin')"
                       @click="togglePick('draw', idx, 'rect_origin')">
-                      取起点
+                      {{ t('panel.pickOrigin') }}
                     </el-button>
                   </div>
                 </div>
                 <div class="form-row" style="margin-top: 8px;">
                   <div class="form-col">
-                    <label>宽度 W, 高度 H</label>
+                    <label>{{ t('panel.draw.sizeWH') }}</label>
                     <div class="param-pair">
                       <el-input-number size="small" v-model="item.params[2]" :min="1" :max="52" />
                       <el-input-number size="small" v-model="item.params[3]" :min="1" :max="16" />
                     </div>
                   </div>
                   <div class="form-col">
-                    <label>颜色</label>
+                    <label>{{ t('panel.color') }}</label>
                     <div class="color-picker-wrap">
                       <el-color-picker size="small" v-model="item.params[4]" />
                       <span class="color-code">{{ item.params[4] }}</span>
@@ -480,7 +486,7 @@
               <template v-else-if="item.type === 'dc' || item.type === 'dfc'">
                 <div class="form-row">
                   <div class="form-col">
-                    <label>圆心 X, Y</label>
+                    <label>{{ t('panel.draw.centerXY') }}</label>
                     <div class="param-pair">
                       <el-input-number size="small" v-model="item.params[0]" :min="0" :max="51" />
                       <el-input-number size="small" v-model="item.params[1]" :min="0" :max="15" />
@@ -491,17 +497,17 @@
                     <el-button size="small" :type="isTargetActive('draw', idx, 'circle_center') ? 'danger' : 'primary'"
                       :plain="!isTargetActive('draw', idx, 'circle_center')"
                       @click="togglePick('draw', idx, 'circle_center')">
-                      取圆心
+                      {{ t('panel.draw.pickCenter') }}
                     </el-button>
                   </div>
                 </div>
                 <div class="form-row" style="margin-top: 8px;">
                   <div class="form-col">
-                    <label>半径 R</label>
+                    <label>{{ t('panel.draw.radius') }}</label>
                     <el-input-number size="small" v-model="item.params[2]" :min="1" :max="26" />
                   </div>
                   <div class="form-col">
-                    <label>圆颜色</label>
+                    <label>{{ t('panel.draw.circleColor') }}</label>
                     <div class="color-picker-wrap">
                       <el-color-picker size="small" v-model="item.params[3]" />
                       <span class="color-code">{{ item.params[3] }}</span>
@@ -513,7 +519,7 @@
               <template v-else-if="item.type === 'dt'">
                 <div class="form-row">
                   <div class="form-col">
-                    <label>起始 X, Y</label>
+                    <label>{{ t('panel.draw.originXY') }}</label>
                     <div class="param-pair">
                       <el-input-number size="small" v-model="item.params[0]" :min="0" :max="51" />
                       <el-input-number size="small" v-model="item.params[1]" :min="0" :max="15" />
@@ -523,14 +529,14 @@
                     <label>&nbsp;</label>
                     <el-button size="small" :type="isTargetActive('draw', idx, 'dt_origin') ? 'danger' : 'primary'"
                       :plain="!isTargetActive('draw', idx, 'dt_origin')" @click="togglePick('draw', idx, 'dt_origin')">
-                      取起点
+                      {{ t('panel.pickOrigin') }}
                     </el-button>
                   </div>
                 </div>
                 <div class="form-row" style="margin-top: 8px;">
                   <div class="form-col" style="flex: 2;">
                     <div class="label-with-quick">
-                      <label>文字内容 (固定 big 大字号，支持 ℃ / ℉)</label>
+                      <label>{{ t('panel.draw.dtLabel') }}</label>
                       <div class="temp-quick-btns">
                         <el-button size="small" plain class="mini-glyph-btn" @click="appendDtTempChar(item, '℃')">
                           + ℃
@@ -544,7 +550,7 @@
                       @input="(val) => (item.params[2] = sanitizeAllowedText(val))" />
                   </div>
                   <div class="form-col" style="flex: 1;">
-                    <label>颜色</label>
+                    <label>{{ t('panel.color') }}</label>
                     <div class="color-picker-wrap">
                       <el-color-picker size="small" v-model="item.params[3]" />
                       <span class="color-code">{{ item.params[3] }}</span>
@@ -556,7 +562,7 @@
               <template v-else-if="item.type === 'db'">
                 <div class="form-row">
                   <div class="form-col">
-                    <label>起始 X, Y</label>
+                    <label>{{ t('panel.draw.originXY') }}</label>
                     <div class="param-pair">
                       <el-input-number size="small" v-model="item.params[0]" :min="0" :max="51" />
                       <el-input-number size="small" v-model="item.params[1]" :min="0" :max="15" />
@@ -566,19 +572,19 @@
                     <label>&nbsp;</label>
                     <el-button size="small" :type="isTargetActive('draw', idx, 'db_origin') ? 'danger' : 'primary'"
                       :plain="!isTargetActive('draw', idx, 'db_origin')" @click="togglePick('draw', idx, 'db_origin')">
-                      取起点
+                      {{ t('panel.pickOrigin') }}
                     </el-button>
                   </div>
                 </div>
 
                 <div class="form-row" style="margin-top: 8px;">
                   <div class="form-col">
-                    <label>位图宽度 W</label>
+                    <label>{{ t('panel.draw.bmpW') }}</label>
                     <el-input-number size="small" v-model="item.params[2]" :min="1" :max="52"
                       @change="() => checkBmpLength(item)" />
                   </div>
                   <div class="form-col">
-                    <label>位图高度 H</label>
+                    <label>{{ t('panel.draw.bmpH') }}</label>
                     <el-input-number size="small" v-model="item.params[3]" :min="1" :max="16"
                       @change="() => checkBmpLength(item)" />
                   </div>
@@ -587,11 +593,11 @@
                 <div class="db-action-row">
                   <el-button size="small" :type="store.editingDbIndex === idx ? 'danger' : 'primary'"
                     @click="toggleEditOnStage(idx)">
-                    {{ store.editingDbIndex === idx ? '正在主屏绘制中 (点击退出)' : '在主屏上绘制' }}
+                    {{ store.editingDbIndex === idx ? t('panel.draw.exitPaint') : t('panel.draw.startPaint') }}
                   </el-button>
 
                   <el-dropdown size="small" @command="(presetKey) => applyBmpPreset(item, presetKey)">
-                    <el-button size="small" plain>载入预设</el-button>
+                    <el-button size="small" plain>{{ t('panel.draw.loadPreset') }}</el-button>
                     <template #dropdown>
                       <el-dropdown-menu>
                         <el-dropdown-item v-for="(preset, key) in PRESETS_8X8" :key="key" :command="key">
@@ -603,7 +609,7 @@
 
                   <el-upload ref="imageUploadRef" action="#" :auto-upload="false" :show-file-list="false"
                     accept="image/png,image/jpeg,image/bmp" :on-change="(file) => handleImageToBmp(item, file)">
-                    <el-button size="small" plain>图片取样</el-button>
+                    <el-button size="small" plain>{{ t('panel.draw.sampleImage') }}</el-button>
                   </el-upload>
                 </div>
               </template>
@@ -613,17 +619,17 @@
       </el-tab-pane>
 
       <!-- 3. Image 图像图层管理 -->
-      <el-tab-pane label="图像 (Image)" name="image" class="tab-pane-content">
+      <el-tab-pane :label="t('panel.tab.image')" name="image" class="tab-pane-content">
         <div class="compact-notice-bar">
           <div class="notice-header" @click="showImageTip = !showImageTip">
             <div class="notice-left">
               <el-icon class="notice-icon">
                 <InfoFilled />
               </el-icon>
-              <span class="notice-title">官方 Image 协议规范</span>
+              <span class="notice-title">{{ t('panel.image.specTitle') }}</span>
             </div>
             <el-button link size="small" class="notice-toggle-btn">
-              <span>{{ showImageTip ? '收起' : '展开' }}</span>
+              <span>{{ showImageTip ? t('panel.collapse') : t('panel.expand') }}</span>
               <el-icon class="el-icon--right">
                 <ArrowUp v-if="showImageTip" />
                 <ArrowDown v-else />
@@ -631,14 +637,14 @@
             </el-button>
           </div>
           <div v-show="showImageTip" class="notice-body">
-            单 App 最多处理前 6 项（GIF ≤ 3）；Base64 ≤ 60KB；超出 52×16 裁剪不缩放；PNG 透明区域跳过绘制保留底层内容。
+            {{ t('panel.image.specBody') }}
           </div>
         </div>
 
         <div class="tab-actions draw-actions">
           <div class="left-meta-group">
             <span class="limit-indicator" :class="{ 'is-limit': store.imageStats.total >= 6 }">
-              总计: {{ store.imageStats.total }}/6 (GIF {{ store.imageStats.gifCount }}/3)
+              {{ t('panel.image.stats', { total: store.imageStats.total, gifCount: store.imageStats.gifCount }) }}
             </span>
           </div>
 
@@ -646,7 +652,7 @@
             accept="image/png,image/jpeg,image/gif" :disabled="store.imageStats.total >= 6"
             :on-change="handleAddImageFile" class="snapshot-uploader-wrapper">
             <el-button size="small" type="primary" :disabled="store.imageStats.total >= 6">
-              + 上传 PNG / JPEG / GIF
+              {{ t('panel.image.upload') }}
             </el-button>
           </el-upload>
         </div>
@@ -658,38 +664,41 @@
             <div class="item-card-header" :class="{ 'collapsed-header': isCardCollapsed(item.id) }">
               <div class="header-left">
                 <el-button link size="small" class="collapse-arrow-btn"
-                  :title="isCardCollapsed(item.id) ? '展开编辑面板' : '折叠面板'" @click="toggleCardCollapse(item.id)">
+                  :title="isCardCollapsed(item.id) ? t('panel.expandPanel') : t('panel.collapsePanel')"
+                  @click="toggleCardCollapse(item.id)">
                   <el-icon>
                     <ArrowRight v-if="isCardCollapsed(item.id)" />
                     <ArrowDown v-else />
                   </el-icon>
                 </el-button>
 
-                <el-switch v-model="item.visible" size="small" inline-prompt active-text="显示" inactive-text="隐藏"
-                  class="vis-switch" @change="(val) => handleVisibilityAutoCollapse(item.id, val)" />
+                <el-switch v-model="item.visible" size="small" inline-prompt :active-text="t('panel.visible')"
+                  :inactive-text="t('panel.hidden')" class="vis-switch"
+                  @change="(val) => handleVisibilityAutoCollapse(item.id, val)" />
                 <span class="card-title" @click="toggleCardCollapse(item.id)">#{{ idx + 1 }}</span>
                 <el-tag size="small" effect="dark" :type="item.isGif ? 'warning' : 'success'"
                   @click="toggleCardCollapse(item.id)">
-                  {{ item.isGif ? `GIF (${item.frameCount}帧)` : '静态图' }}
+                  {{ item.isGif ? t('panel.image.gifFrames', { count: item.frameCount }) : t('panel.image.staticImg') }}
                 </el-tag>
               </div>
               <div class="header-right">
                 <el-button-group size="small">
-                  <el-tooltip content="上移图层" placement="top" :show-after="300">
+                  <el-tooltip :content="t('panel.moveUp')" placement="top" :show-after="300">
                     <el-button :disabled="idx === 0" :icon="Top" class="action-btn"
                       @click="store.moveImageItem(idx, -1)" />
                   </el-tooltip>
 
-                  <el-tooltip content="下移图层" placement="top" :show-after="300">
+                  <el-tooltip :content="t('panel.moveDown')" placement="top" :show-after="300">
                     <el-button :disabled="idx === store.imageItems.length - 1" :icon="Bottom" class="action-btn"
                       @click="store.moveImageItem(idx, 1)" />
                   </el-tooltip>
 
-                  <el-popconfirm title="确认移除该图像元素？" confirm-button-text="删除" cancel-button-text="取消"
-                    confirm-button-type="danger" @confirm="store.removeImageItem(idx)">
+                  <el-popconfirm :title="t('panel.image.deleteConfirm')" :confirm-button-text="t('panel.confirmDelete')"
+                    :cancel-button-text="t('panel.cancel')" confirm-button-type="danger"
+                    @confirm="store.removeImageItem(idx)">
                     <template #reference>
                       <el-button type="danger" plain :icon="Delete" class="action-btn del-btn">
-                        删除
+                        {{ t('panel.delete') }}
                       </el-button>
                     </template>
                   </el-popconfirm>
@@ -703,25 +712,25 @@
                 <div class="image-meta">
                   <div class="meta-name" :title="item.name">{{ item.name }}</div>
                   <div class="meta-detail">
-                    原始尺寸: {{ item.width }}×{{ item.height }} px · 体积: {{ item.sizeKb }} KB
+                    {{ t('panel.image.meta', { width: item.width, height: item.height, sizeKb: item.sizeKb }) }}
                   </div>
                 </div>
               </div>
 
               <div class="form-row" style="margin-top: 8px; margin-bottom: 0;">
                 <div class="form-col">
-                  <label>绘制起点 X</label>
+                  <label>{{ t('panel.image.posX') }}</label>
                   <el-input-number size="small" v-model="item.position[0]" :min="-51" :max="51" />
                 </div>
                 <div class="form-col">
-                  <label>绘制起点 Y</label>
+                  <label>{{ t('panel.image.posY') }}</label>
                   <el-input-number size="small" v-model="item.position[1]" :min="-15" :max="15" />
                 </div>
                 <div class="form-col btn-col">
                   <label>&nbsp;</label>
                   <el-button size="small" :type="isTargetActive('image', idx, 'image_pos') ? 'danger' : 'primary'"
                     :plain="!isTargetActive('image', idx, 'image_pos')" @click="togglePick('image', idx, 'image_pos')">
-                    {{ isTargetActive('image', idx, 'image_pos') ? '取点中...' : '屏幕取起点' }}
+                    {{ isTargetActive('image', idx, 'image_pos') ? t('panel.picking') : t('panel.pickOrigin') }}
                   </el-button>
                 </div>
               </div>
@@ -729,42 +738,42 @@
           </div>
 
           <div v-if="store.imageItems.length === 0" class="empty-tip">
-            暂无图像图层，点击右上角上传 PNG / JPEG 或 GIF 动图
+            {{ t('panel.image.empty') }}
           </div>
         </div>
       </el-tab-pane>
 
       <!-- 4. 草稿快照与示例模板管理 -->
-      <el-tab-pane label="草稿快照" name="snapshot" class="tab-pane-content">
+      <el-tab-pane :label="t('panel.tab.snapshot')" name="snapshot" class="tab-pane-content">
         <el-alert type="warning" :closable="false" show-icon class="snapshot-storage-tip">
           <template #title>
-            <span class="tip-title warning-title">数据存储提醒</span>
+            <span class="tip-title warning-title">{{ t('panel.snapshot.storageTitle') }}</span>
           </template>
           <template #default>
-            快照与当前图层均通过浏览器本地缓存（Local Storage / Cookie）记录，清理浏览器历史数据或 Cookie 会导致所有保存的快照丢失，请注意及时备份重要 JSON。
+            {{ t('panel.snapshot.storageBody') }}
           </template>
         </el-alert>
 
         <div class="tab-actions snapshot-actions">
           <el-button size="small" type="primary" @click="handleSaveSnapshot">
-            + 保存当前快照
+            {{ t('panel.snapshot.save') }}
           </el-button>
 
           <div class="io-btn-group">
             <el-upload ref="snapshotUploadRef" action="#" :auto-upload="false" :show-file-list="false"
               accept=".json,application/json" :on-change="handleImportSnapshotFile" class="snapshot-uploader-wrapper">
-              <el-button size="small" plain>导入快照文件</el-button>
+              <el-button size="small" plain>{{ t('panel.snapshot.import') }}</el-button>
             </el-upload>
 
             <el-button size="small" plain @click="handleExportAllSnapshots">
-              导出全部快照
+              {{ t('panel.snapshot.exportAll') }}
             </el-button>
           </div>
         </div>
 
         <div class="timeline-export-bar">
           <div class="timeline-export-left">
-            <span class="timeline-export-title">时间轴批量导出 (ZIP)</span>
+            <span class="timeline-export-title">{{ t('panel.timeline.title') }}</span>
             <el-select v-model="timelineExportScale" size="small" style="width: 140px !important;"
               :disabled="isExportingTimeline">
               <el-option label="1× (52×16)" :value="1" />
@@ -777,7 +786,7 @@
             accept=".json,application/json" :disabled="isExportingTimeline"
             :on-change="handleImportTimelineAndExport" class="snapshot-uploader-wrapper">
             <el-button size="small" type="success" plain :loading="isExportingTimeline">
-              {{ isExportingTimeline ? '渲染中...' : '导入 timeline.json' }}
+              {{ isExportingTimeline ? t('panel.timeline.rendering') : t('panel.timeline.importBtn') }}
             </el-button>
           </el-upload>
         </div>
@@ -793,28 +802,29 @@
         </div>
 
         <div class="scroll-area">
-          <div class="section-sub-label">我的草稿快照 ({{ store.snapshots.length }})</div>
+          <div class="section-sub-label">{{ t('panel.snapshot.myList', { count: store.snapshots.length }) }}</div>
           <div v-for="(snap, idx) in store.snapshots" :key="snap.id" class="item-card snapshot-card">
             <div class="item-card-header" style="margin-bottom: 0;">
               <div class="header-left">
                 <span class="card-title">{{ snap.name }}</span>
                 <el-tag v-if="getHiddenLayerCount(snap) > 0" size="small" type="info" effect="plain"
                   style="margin-left: 6px; font-size: 10px; height: 18px; padding: 0 5px;">
-                  含 {{ getHiddenLayerCount(snap) }} 个隐藏图层
+                  {{ t('panel.snapshot.hiddenCount', { count: getHiddenLayerCount(snap) }) }}
                 </el-tag>
               </div>
               <div class="header-right">
                 <el-button size="small" type="primary" link @click="handleLoadUserSnapshot(snap)">
-                  载入
+                  {{ t('panel.snapshot.load') }}
                 </el-button>
                 <el-button size="small" type="success" link @click="handleDownloadSingleSnapshot(snap)">
-                  下载
+                  {{ t('panel.snapshot.download') }}
                 </el-button>
-                <el-popconfirm title="确认删除该草稿快照？" confirm-button-text="删除" cancel-button-text="取消"
-                  confirm-button-type="danger" @confirm="store.deleteSnapshot(idx)">
+                <el-popconfirm :title="t('panel.snapshot.deleteConfirm')" :confirm-button-text="t('panel.confirmDelete')"
+                  :cancel-button-text="t('panel.cancel')" confirm-button-type="danger"
+                  @confirm="store.deleteSnapshot(idx)">
                   <template #reference>
                     <el-button size="small" type="danger" plain :icon="Delete" class="del-btn">
-                      删除
+                      {{ t('panel.delete') }}
                     </el-button>
                   </template>
                 </el-popconfirm>
@@ -823,15 +833,15 @@
           </div>
 
           <div v-if="store.snapshots.length === 0" class="empty-tip" style="padding: 20px 0;">
-            暂无自定义快照，可点击上方保存或体验下方内置示例
+            {{ t('panel.snapshot.empty') }}
           </div>
 
-          <div class="section-sub-label" style="margin-top: 16px;">内置示例模板 (一键体验 · 2.0.0+)</div>
+          <div class="section-sub-label" style="margin-top: 16px;">{{ t('panel.snapshot.builtinTitle') }}</div>
           <div v-for="tpl in BUILTIN_TEMPLATES" :key="tpl.id" class="item-card template-card">
             <div class="item-card-header" style="margin-bottom: 4px;">
               <span class="card-title">{{ tpl.name }}</span>
               <el-button size="small" type="primary" plain class="rect-btn" @click="handleLoadBuiltinTemplate(tpl)">
-                应用模板
+                {{ t('panel.snapshot.applyTemplate') }}
               </el-button>
             </div>
             <div class="tpl-desc">{{ tpl.desc }}</div>
@@ -843,7 +853,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, nextTick } from 'vue'
+import { ref, reactive, computed, nextTick } from 'vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import {
   Delete,
@@ -862,6 +872,7 @@ import { useDeviceStore, stringifyCompact, sanitizeAllowedText } from '../stores
 import { decodeImageDataUrl } from '../utils/imageDecoder.js'
 import { PRESETS_8X8, BUILTIN_TEMPLATES } from '../utils/pixelPresets.js'
 import { exportTimelineToZip } from '../utils/timelineExporter.js'
+import { t } from '../i18n/index.js'
 
 const store = useDeviceStore()
 const activeTab = ref('text')
@@ -929,7 +940,7 @@ const handleLoadUserSnapshot = async (snap) => {
       collapsedCards[item.id] = item.visible === false
     }
   }
-  ElMessage.success(`已载入草稿快照: ${snap.name}`)
+  ElMessage.success(t('panel.msg.snapshotLoaded', { name: snap.name }))
 }
 
 const textScrollRef = ref(null)
@@ -956,18 +967,18 @@ const scrollToCard = async (containerRef, targetIndex = -1) => {
   })
 }
 
-const drawTypeMap = {
-  dp: '单点 (dp)',
-  dl: '直线 (dl)',
-  dr: '空心矩形 (dr)',
-  df: '填充矩形 (df)',
-  dc: '空心圆 (dc)',
-  dfc: '填充圆 (dfc)',
-  dt: '绘图文本 (dt)',
-  db: '位图 (db)'
-}
+const drawTypeMap = computed(() => ({
+  dp: t('panel.draw.cmd.dp'),
+  dl: t('panel.draw.cmd.dl'),
+  dr: t('panel.draw.cmd.dr'),
+  df: t('panel.draw.cmd.df'),
+  dc: t('panel.draw.cmd.dc'),
+  dfc: t('panel.draw.cmd.dfc'),
+  dt: t('panel.draw.cmd.dt'),
+  db: t('panel.draw.cmd.db')
+}))
 
-const getDrawTypeName = (type) => drawTypeMap[type] || type
+const getDrawTypeName = (type) => drawTypeMap.value[type] || type
 
 const handleAddImageFile = (file) => {
   const rawFile = file.raw || file
@@ -983,18 +994,18 @@ const handleAddImageFile = (file) => {
     lowerName.endsWith('.jpeg')
 
   if (!isGif && !isPng && !isJpeg) {
-    ElMessage.warning('硬件仅支持标准 PNG、JPEG 或 GIF 格式图像')
+    ElMessage.warning(t('panel.msg.unsupportedImage'))
     if (imgLayerUploadRef.value) imgLayerUploadRef.value.clearFiles()
     return
   }
 
   if (store.imageStats.total >= 6) {
-    ElMessage.warning('单个应用最多处理前 6 个图像元素')
+    ElMessage.warning(t('panel.msg.imageLimit'))
     if (imgLayerUploadRef.value) imgLayerUploadRef.value.clearFiles()
     return
   }
   if (isGif && store.imageStats.gifCount >= 3) {
-    ElMessage.warning('单个应用最多包含 3 个 GIF 动图')
+    ElMessage.warning(t('panel.msg.gifLimit'))
     if (imgLayerUploadRef.value) imgLayerUploadRef.value.clearFiles()
     return
   }
@@ -1007,7 +1018,7 @@ const handleAddImageFile = (file) => {
       const sizeKb = (sizeBytes / 1024).toFixed(1)
 
       if (sizeBytes > 60 * 1024) {
-        ElMessage.error(`图像 Base64 体积 (${sizeKb} KB) 超出官方限制 (最大 60 KB)，请压缩后重试`)
+        ElMessage.error(t('panel.msg.imageTooLarge', { sizeKb }))
         return
       }
 
@@ -1027,11 +1038,11 @@ const handleAddImageFile = (file) => {
 
       ElMessage.success(
         decoded.isGif
-          ? `已添加 GIF 动图 (${decoded.width}×${decoded.height}, ${decoded.frameCount} 帧)`
-          : `已添加图像 (${decoded.width}×${decoded.height})`
+          ? t('panel.msg.gifAdded', { width: decoded.width, height: decoded.height, frameCount: decoded.frameCount })
+          : t('panel.msg.imageAdded', { width: decoded.width, height: decoded.height })
       )
     } catch (err) {
-      ElMessage.error(`图像解析失败: ${err.message}`)
+      ElMessage.error(t('panel.msg.imageDecodeFailed', { error: err.message }))
     } finally {
       if (imgLayerUploadRef.value) imgLayerUploadRef.value.clearFiles()
     }
@@ -1045,7 +1056,7 @@ const handleAddText = () => {
 
   if (store.drawItems.length > 0) {
     ElMessage.info({
-      message: '提示：实机按 Image → Text → Draw 顺序绘制，顶层元素会覆盖底层元素。',
+      message: t('panel.msg.textOrderTip'),
       duration: 3500
     })
   }
@@ -1062,7 +1073,7 @@ const handleDuplicateText = (idx) => {
   }
   store.textItems.splice(idx + 1, 0, cloned)
   scrollToCard(textScrollRef, idx + 1)
-  ElMessage.success(`已复制文本 #${idx + 1}`)
+  ElMessage.success(t('panel.msg.textDuplicated', { index: idx + 1 }))
 }
 
 const handleAddDraw = (type) => {
@@ -1071,7 +1082,7 @@ const handleAddDraw = (type) => {
 
   if (store.textItems.length > 0 || store.imageItems.length > 0) {
     ElMessage.info({
-      message: '提示：Draw 指令处于最顶层，若与下方 Text 或 Image 重合将会产生遮挡。',
+      message: t('panel.msg.drawOrderTip'),
       duration: 3500
     })
   }
@@ -1079,7 +1090,7 @@ const handleAddDraw = (type) => {
 
 const handleDuplicateDraw = (idx) => {
   if (store.drawItems.length >= 32) {
-    ElMessage.warning('已达官方单应用上限 (最多 32 个绘制指令)')
+    ElMessage.warning(t('panel.msg.drawLimit'))
     return
   }
 
@@ -1097,13 +1108,13 @@ const handleDuplicateDraw = (idx) => {
   }
   store.drawItems.splice(idx + 1, 0, cloned)
   scrollToCard(drawScrollRef, idx + 1)
-  ElMessage.success(`已复制绘制指令 #${idx + 1}`)
+  ElMessage.success(t('panel.msg.drawDuplicated', { index: idx + 1 }))
 }
 
 const handleTextInput = (item, val) => {
   const sanitized = sanitizeAllowedText(val)
   if (sanitized !== val) {
-    ElMessage.warning('点阵屏仅支持 ASCII 字符及 ℃ / ℉，已自动过滤其他字符')
+    ElMessage.warning(t('panel.msg.textSanitized'))
   }
   item.content = sanitized
 }
@@ -1118,7 +1129,7 @@ const appendDtTempChar = (item, glyph) => {
 
 const resetRect = (item) => {
   item.rect = { x: 0, y: 0, w: 52, h: 16 }
-  ElMessage.success('已恢复全屏显示视口 {x: 0, y: 0, w: 52, h: 16}')
+  ElMessage.success(t('panel.msg.rectReset'))
 }
 
 const checkBmpLength = (item) => {
@@ -1134,10 +1145,10 @@ const checkBmpLength = (item) => {
 const toggleEditOnStage = (idx) => {
   if (store.editingDbIndex === idx) {
     store.editingDbIndex = null
-    ElMessage.info('已退出位图主屏直画模式')
+    ElMessage.info(t('panel.msg.exitPaint'))
   } else {
     store.editingDbIndex = idx
-    ElMessage.success('已进入主屏直画模式，直接在中间 52×16 画布上涂抹即可')
+    ElMessage.success(t('panel.msg.enterPaint'))
   }
 }
 
@@ -1147,7 +1158,7 @@ const applyBmpPreset = (item, presetKey) => {
   item.params[2] = preset.width
   item.params[3] = preset.height
   item.params[4] = [...preset.data]
-  ElMessage.success(`已载入 ${preset.name}`)
+  ElMessage.success(t('panel.msg.presetLoaded', { name: preset.name }))
 }
 
 const handleImageToBmp = (item, file) => {
@@ -1184,7 +1195,7 @@ const handleImageToBmp = (item, file) => {
       }
 
       item.params[4] = newBmp
-      ElMessage.success(`成功将图片取样转为 ${w}×${h} 位图点阵`)
+      ElMessage.success(t('panel.msg.bmpSampled', { w, h }))
       if (imageUploadRef.value) {
         imageUploadRef.value.clearFiles()
       }
@@ -1211,14 +1222,14 @@ const isTargetActive = (type, index, field) => {
 }
 
 const handleSaveSnapshot = () => {
-  ElMessageBox.prompt('请输入草稿名称', '保存快照', {
-    confirmButtonText: '保存',
-    cancelButtonText: '取消',
-    inputValue: '排版方案'
+  ElMessageBox.prompt(t('panel.msg.savePromptMsg'), t('panel.msg.savePromptTitle'), {
+    confirmButtonText: t('panel.msg.saveConfirm'),
+    cancelButtonText: t('panel.cancel'),
+    inputValue: t('panel.msg.saveDefaultName')
   })
     .then(({ value }) => {
       store.saveSnapshot(value)
-      ElMessage.success('快照保存成功')
+      ElMessage.success(t('panel.msg.snapshotSaved'))
     })
     .catch(() => { })
 }
@@ -1253,15 +1264,15 @@ const handleDownloadSingleSnapshot = (snap) => {
     const timeStamp = formatDateTimeStamp()
     const fileName = `${sanitizedName}_${timeStamp}.json`
     triggerBlobDownload(jsonStr, fileName)
-    ElMessage.success(`已下载完整快照文件: ${fileName}`)
+    ElMessage.success(t('panel.msg.snapshotDownloaded', { fileName }))
   } catch (err) {
-    ElMessage.error(`下载失败: ${err.message}`)
+    ElMessage.error(t('panel.msg.downloadFailed', { error: err.message }))
   }
 }
 
 const handleExportAllSnapshots = () => {
   if (!store.snapshots || store.snapshots.length === 0) {
-    ElMessage.warning('当前暂无可导出的快照方案')
+    ElMessage.warning(t('panel.msg.noSnapshotsExport'))
     return
   }
   try {
@@ -1269,9 +1280,9 @@ const handleExportAllSnapshots = () => {
     const timeStamp = formatDateTimeStamp()
     const fileName = `tc002_snapshots_backup_${timeStamp}.json`
     triggerBlobDownload(jsonStr, fileName)
-    ElMessage.success(`已导出全部 ${store.snapshots.length} 个快照方案`)
+    ElMessage.success(t('panel.msg.allSnapshotsExported', { count: store.snapshots.length }))
   } catch (err) {
-    ElMessage.error(`导出失败: ${err.message}`)
+    ElMessage.error(t('panel.msg.exportFailed', { error: err.message }))
   }
 }
 
@@ -1288,7 +1299,7 @@ const handleImportTimelineAndExport = async (file) => {
     const text = await rawFile.text()
     const parsed = JSON.parse(text)
     if (!Array.isArray(parsed) || parsed.length === 0) {
-      throw new Error('文件需为非空的 timeline 数组')
+      throw new Error(t('panel.msg.timelineNotArray'))
     }
 
     timelineProgress.total = parsed.length
@@ -1307,9 +1318,9 @@ const handleImportTimelineAndExport = async (file) => {
     const zipName = `${baseName}_${timelineExportScale.value}x_${formatDateTimeStamp()}.zip`
     triggerBlobDownload(blob, zipName, 'application/zip')
 
-    ElMessage.success(`已导出 ${parsed.length} 帧序列压缩包: ${zipName}`)
+    ElMessage.success(t('panel.msg.timelineExported', { count: parsed.length, zipName }))
   } catch (err) {
-    ElMessage.error(`时间轴导出失败: ${err.message}`)
+    ElMessage.error(t('panel.msg.timelineExportFailed', { error: err.message }))
   } finally {
     isExportingTimeline.value = false
     if (timelineUploadRef.value) {
@@ -1332,16 +1343,16 @@ const handleImportSnapshotFile = (file) => {
           if (item && (item.data || item.workspace)) {
             store.snapshots.push({
               id: Date.now() + Math.random(),
-              name: item.name || `导入方案 ${store.snapshots.length + 1}`,
+              name: item.name || t('panel.msg.importedSnapName', { index: store.snapshots.length + 1 }),
               data: item.data || {},
               ...(item.workspace ? { workspace: item.workspace } : {})
             })
             count++
           }
         })
-        ElMessage.success(`成功导入 ${count} 个快照方案`)
+        ElMessage.success(t('panel.msg.snapshotsImported', { count }))
       } else if (parsed && parsed.workspace) {
-        const fallbackName = rawFile.name.replace(/\.[^/.]+$/, '') || '导入快照'
+        const fallbackName = rawFile.name.replace(/\.[^/.]+$/, '') || t('panel.msg.defaultImportName')
         const importedSnap = {
           id: Date.now() + Math.random(),
           name: parsed.name || fallbackName,
@@ -1349,11 +1360,11 @@ const handleImportSnapshotFile = (file) => {
           workspace: parsed.workspace
         }
         ElMessageBox.confirm(
-          `检测到完整草稿快照「${importedSnap.name}」（包含显隐图层状态），是否立即载入工作区？`,
-          '导入草稿快照',
+          t('panel.msg.importWorkspaceConfirm', { name: importedSnap.name }),
+          t('panel.msg.importWorkspaceTitle'),
           {
-            confirmButtonText: '载入并保存',
-            cancelButtonText: '仅保存至列表',
+            confirmButtonText: t('panel.msg.loadAndSave'),
+            cancelButtonText: t('panel.msg.saveOnly'),
             distinguishCancelAndClose: true,
             type: 'info'
           }
@@ -1365,47 +1376,47 @@ const handleImportSnapshotFile = (file) => {
           .catch((action) => {
             if (action === 'cancel') {
               store.snapshots.push(importedSnap)
-              ElMessage.success('已存入草稿快照列表')
+              ElMessage.success(t('panel.msg.savedToList'))
             }
           })
       } else if (parsed && (parsed.text || parsed.draw || parsed.image || parsed.duration !== undefined)) {
         ElMessageBox.confirm(
-          '检测到该文件为标准 TC002 Payload 配置，是否直接将其载入当前工作区并保存为新快照？',
-          '导入配置',
+          t('panel.msg.importPayloadConfirm'),
+          t('panel.msg.importPayloadTitle'),
           {
-            confirmButtonText: '载入并保存',
-            cancelButtonText: '仅保存为快照',
+            confirmButtonText: t('panel.msg.loadAndSave'),
+            cancelButtonText: t('panel.msg.saveAsSnapshot'),
             distinguishCancelAndClose: true,
             type: 'info'
           }
         )
           .then(async () => {
             await store.updateFromJson(JSON.stringify(parsed))
-            const name = rawFile.name.replace(/\.[^/.]+$/, '') || '导入方案'
+            const name = rawFile.name.replace(/\.[^/.]+$/, '') || t('panel.msg.defaultImportPlan')
             store.saveSnapshot(name)
             for (const item of [...store.textItems, ...store.drawItems, ...store.imageItems]) {
               if (item) {
                 collapsedCards[item.id] = item.visible === false
               }
             }
-            ElMessage.success('已载入当前工作区并成功保存为快照')
+            ElMessage.success(t('panel.msg.payloadLoadedAndSaved'))
           })
           .catch((action) => {
             if (action === 'cancel') {
-              const name = rawFile.name.replace(/\.[^/.]+$/, '') || '导入方案'
+              const name = rawFile.name.replace(/\.[^/.]+$/, '') || t('panel.msg.defaultImportPlan')
               store.snapshots.push({
                 id: Date.now() + Math.random(),
                 name,
                 data: JSON.parse(JSON.stringify(parsed))
               })
-              ElMessage.success('已存入草稿快照列表')
+              ElMessage.success(t('panel.msg.savedToList'))
             }
           })
       } else {
-        ElMessage.warning('未能识别该文件中的有效 TC002 数据格式')
+        ElMessage.warning(t('panel.msg.unrecognizedFormat'))
       }
     } catch (err) {
-      ElMessage.error(`文件解析错误: ${err.message}`)
+      ElMessage.error(t('panel.msg.fileParseError', { error: err.message }))
     } finally {
       if (snapshotUploadRef.value) {
         snapshotUploadRef.value.clearFiles()
@@ -1422,7 +1433,7 @@ const handleLoadBuiltinTemplate = async (tpl) => {
       collapsedCards[item.id] = false
     }
   }
-  ElMessage.success(`已载入示例模板: ${tpl.name}`)
+  ElMessage.success(t('panel.msg.templateLoaded', { name: tpl.name }))
 }
 </script>
 
@@ -1459,7 +1470,7 @@ const handleLoadBuiltinTemplate = async (tpl) => {
 
 .duration-card-left {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 7px;
   min-width: 0;
   flex: 1;
@@ -1467,40 +1478,50 @@ const handleLoadBuiltinTemplate = async (tpl) => {
 
 .duration-icon {
   color: #00f2ff;
-  margin-top: 2px;
   flex-shrink: 0;
 }
 
 .duration-text-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
+  flex: 1;
 }
 
 .duration-title-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .duration-title {
   font-size: 12px;
   font-weight: 600;
   color: #dce2f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .duration-badge {
   height: 18px;
   padding: 0 5px;
   font-size: 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .duration-desc {
   font-size: 10px;
   color: #7b8296;
   line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .duration-card-right {
